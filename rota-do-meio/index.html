@@ -85,6 +85,10 @@ td:first-child{color:var(--ouro);width:92px}
 #sobe button:disabled{visibility:hidden}
 .hab em{position:absolute;top:3px;right:4px;font-size:9px;font-style:normal;color:var(--ouro);letter-spacing:-1px}
 @media(max-width:480px){#sobe button{width:56px}}
+#aviso{position:absolute;bottom:130px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);background:var(--ouro);color:#1b1606;border:0;border-radius:20px;padding:9px 18px;font-weight:700;box-shadow:0 4px 16px #000a;animation:pulsa 1s ease-in-out infinite alternate}
+#abreLoja.chama{background:var(--ouro);color:#1b1606;font-weight:700}
+@keyframes pulsa{to{box-shadow:0 0 0 7px #f2c14e44,0 4px 16px #000a}}
+@media(prefers-reduced-motion:reduce){#aviso{animation:none}}
 </style>
 <div id="jogo">
 <canvas id="c"></canvas>
@@ -96,6 +100,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div class="lado verm"><b id="hk2">0</b><small id="hn2">ALVO</small></div></div>
 <div id="extra"><span>A/M <b id="hkd">0/0</b></span><span>Nível <b id="hnv">1</b></span><span>Tropas <b id="hcs">0</b></span><span class="ouro">Ouro <b id="hg">0</b></span></div>
 </div>
+<button id="aviso" hidden></button>
 <div id="sobe" hidden></div>
 <div id="barra"></div>
 <div id="loja" hidden><div id="vitrine"><h1>Loja</h1><p id="saldo"></p><div id="itens"></div><button id="fechaLoja">Voltar ao jogo</button></div></div>
@@ -110,7 +115,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v5</p>
+<p id="diag" style="font-size:12px">Versão v6</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
@@ -701,7 +706,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v5';
+const VERSAO='v6';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
@@ -843,6 +848,17 @@ function placarDeCima(){
  ['hk1','hk2','ht','hn2','hkd','hcs','hg','hnv'].forEach((id,i)=>$('#'+id).textContent=v[i])}
 for(const k of 'QWER'){const b=document.createElement('button');b.textContent='+'+k;b.setAttribute('aria-label','Melhorar '+k);b.onclick=()=>{melhorar(k);b.blur()};$('#sobe').append(b)}
 const flashVazio=document.createElement('button');flashVazio.disabled=true;flashVazio.textContent='+F';$('#sobe').append(flashVazio);
+/* aviso de compra: aparece quando dá para pagar algum item que ainda falta */
+let podia='';
+function avisoDeCompra(){
+ const lista=online?[]:ITENS.filter(i=>!st[i.id]&&st.ouro>=i.preco),chave=lista.map(i=>i.id).join();
+ if(chave===podia)return;
+ const novo=lista.some(i=>!podia.split(',').includes(i.id));podia=chave;
+ $('#aviso').hidden=!lista.length;$('#abreLoja').classList.toggle('chama',!!lista.length);
+ if(!lista.length)return;
+ $('#aviso').textContent=`Ouro suficiente! Compre ${lista.length>1?'um item':lista[0].nome} na Loja (toque aqui ou aperte P)`;
+ if(novo)[880,1175].forEach((f,i)=>nota(f,f,.18,'triangle',.09,i*.12))}
+$('#aviso').onclick=()=>loja(true);
 const pct=s=>s.u?Math.round(100*s.a/s.u)+'%':'–';
 let antes=performance.now(),html='';
 (function quadro(t){
@@ -856,7 +872,7 @@ let antes=performance.now(),html='';
  const n=`Nível <b>${NIVEIS[cfg.dif].nome}</b><br>Precisão Q <b>${pct(st.Q)}</b> · W <b>${pct(st.W)}</b> · E <b>${pct(st.E)}</b> · R <b>${pct(st.R)}</b><br>Sequência <b>${st.seq}</b> (recorde ${st.melhor}) <br>Desviou <b>${st.desv}</b> · Levou <b>${st.levou}</b>`;
  const q=online?`Duelo online · vence com ${VITORIA}<br>Atraso da rede: ${rede&&rede.ping?rede.ping+' ms':'medindo'}`:n;
  if(q!==html)$('#placar').innerHTML=html=q;
- placarDeCima();
+ placarDeCima();avisoDeCompra();
  $('#sobe').hidden=!(st.pontos>0)||!!online;
  [...'QWER'].forEach((k,i)=>{$('#sobe').children[i].disabled=st.rank[k]>=3;const e=botoes[k].e,v='●'.repeat(st.rank[k]||0);if(e.textContent!==v)e.textContent=v});
  requestAnimationFrame(quadro);
