@@ -118,7 +118,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v7</p>
+<p id="diag" style="font-size:12px">Versão v8</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
@@ -192,9 +192,9 @@ usarClasse(cfg.classe);$('#nome').value=cfg.nome;$('#dif').value=cfg.dif;$('#so'
 for(const k of ['atira','tropas','semcd','som','hit','torres'])$('#'+k).checked=cfg[k];
 
 let P,I,cd,tiros,areas,tropas,textos,st,onda,pausado=true,armada=null,mouse={x:0,y:0},W,H,escala=1,ang=-.5,cam={x:800,y:0},toque=false,parts=[],tremor=0,golpes=[],duracao=0,torres=[];
-function zerar(){st={};for(const k of 'QWER')st[k]={u:0,a:0};Object.assign(st,{abates:0,mortes:0,desv:0,levou:0,seq:0,melhor:0,atras:0,frente:0,cs:0,xp:0,nivel:1,pontos:0,rank:{Q:0,W:0,E:0,R:0},ouro:0,poder:0,bota:0,anel:0})}
+function zerar(){st={};for(const k of 'QWER')st[k]={u:0,a:0};Object.assign(st,{abates:0,mortes:0,desv:0,levou:0,seq:0,melhor:0,atras:0,frente:0,cs:0,xp:0,nivel:1,pontos:0,rank:{Q:0,W:0,E:0,R:0},ouro:0,poder:0,bota:0,anel:0,lente:0,vida:0,veloz:0,critico:0})}
 function reiniciar(){
- const C=CLASSES[classe],vidaMax=C.hp+60*((st&&st.nivel||1)-1);P={x:600,y:0,r:classe==='tanque'?36:30,hp:vidaMax,max:vidaMax,vel:C.vel,escudo:0,escudoT:0,carga:null,dest:null,trava:0,face:0};
+ const C=CLASSES[classe],vidaMax=C.hp+60*((st&&st.nivel||1)-1)+(st&&st.vida?600:0);P={x:600,y:0,r:classe==='tanque'?36:30,hp:vidaMax,max:vidaMax,vel:C.vel,escudo:0,escudoT:0,carga:null,dest:null,trava:0,face:0};
  I={x:1200,y:0,r:34,hp:1200,max:1200,vel:330,vx:0,vy:0,pensa:0,tiro:2.5,mira:null,puxado:0,esq:null,atordoado:0,escudo:0,face:0};
  cd={Q:0,W:0,E:0,R:0,F:0};tiros=[];areas=[];golpes=[];tropas=[];duracao=0;torres=[-1,1].map(lado=>({lado,x:lado<0?110:L-110,y:0,r:55,hp:2500,max:2500,espera:0,torre:true}));textos=[];parts=[];onda=1;
 }
@@ -231,11 +231,13 @@ const SOM={
  abate:()=>[523,659,784,1047].forEach((f,i)=>nota(f,f,.16,'triangle',.09,i*.09))};
 function ligarAudio(){try{audio=audio||new AudioContext();audio.resume()}catch(e){}}
 addEventListener('pointerdown',ligarAudio);addEventListener('keydown',ligarAudio);
+const comLente=h=>st.lente&&h.tipo!=='flash'&&h.tipo!=='escudo'?{...h,alc:Math.round(h.alc*1.2)}:h;
+const alcanceHit=()=>CLASSES[classe].alc*(st.lente?1.2:1);
 function usar(k,alvo){
  if(cfg.so&&k!=='F'&&k!==cfg.so)return;
  if(online&&(online.fim||P.atordoado>0||P.puxado))return;
  if(pausado||cd[k]>0||P.carga||(P.trava>0&&k!=='F'))return;
- const h=HAB[k],a=Math.atan2(alvo.y-P.y,alvo.x-P.x),d=dist(P,alvo);
+ const h=comLente(HAB[k]),a=Math.atan2(alvo.y-P.y,alvo.x-P.x),d=dist(P,alvo);
  cd[k]=cfg.semcd||k===cfg.so?.6:h.cd*(st.anel?.75:1)*(1-.08*(st.rank[k]||0));P.face=a;SOM[k]();
  if(h.tipo==='flash'){const r=Math.min(d,h.alc);P.x=lim(P.x+Math.cos(a)*r,30,L-30);P.y=lim(P.y+Math.sin(a)*r,-M+30,M-30);P.dest=null;texto(P,'flash',h.cor);return}
  if(h.tipo==='escudo'){P.escudo=Math.round(h.valor*bonus(k));P.escudoT=h.dura;texto(P,'ESCUDO',h.cor);return}
@@ -343,15 +345,15 @@ function basicos(dt){
  P.hit=Math.max(0,(P.hit||0)-dt);I.hit=Math.max(0,(I.hit||0)-dt);
  if(P.atacar&&P.atacar.torre&&(P.atacar.hp<=0||!cfg.torres))P.atacar=false;
  const foco=P.atacar&&P.atacar.torre?P.atacar:I;
- const C=CLASSES[classe],perto=dist(P,foco)<C.alc+(foco.torre?foco.r:0),colado=dist(P,I)<ALCANCE;
+ const C=CLASSES[classe],perto=dist(P,foco)<alcanceHit()+(foco.torre?foco.r:0),colado=dist(P,I)<ALCANCE;
  if(P.atacar){if(perto)P.dest=null;else P.dest={x:foco.x,y:foco.y}}
- if(cfg.hit&&P.atacar&&perto&&!P.hit&&P.trava<=0&&!(P.atordoado>0)){if(online){P.imune=0;enviar({t:'golpe'})}P.hit=C.ritmo;P.face=Math.atan2(foco.y-P.y,foco.x-P.x);golpes.push({x:P.x,y:P.y,meu:true,alvo:foco,dano:C.hit});SOM.hit()}
+ if(cfg.hit&&P.atacar&&perto&&!P.hit&&P.trava<=0&&!(P.atordoado>0)){if(online){P.imune=0;enviar({t:'golpe'})}P.hit=C.ritmo/(st.veloz?1.35:1);const crit=!!st.critico&&Math.random()<.25;P.face=Math.atan2(foco.y-P.y,foco.x-P.x);golpes.push({x:P.x,y:P.y,meu:true,alvo:foco,dano:C.hit*(crit?2:1),crit});SOM.hit()}
  if(cfg.hit&&!online&&colado&&!I.hit&&+cfg.dif&&!(I.puxado>0)&&!(I.atordoado>0)){I.hit=[0,1.6,1.1,.85][cfg.dif];golpes.push({x:I.x,y:I.y,meu:false,dano:[0,50,70,95][cfg.dif]});SOM.hit()}
  for(const b of golpes){
   const o=b.alvo||(b.meu?I:P);
   if(!andar(b,o.x,o.y,900,dt))continue;
   b.fim=true;
-  if(b.meu)ferir(o,{dano:b.dano,cor:'#8be9ff'},{acertou:true});
+  if(b.meu){if(b.crit)texto(o,'CRÍTICO!','#ffd36b');ferir(o,{dano:b.dano,cor:b.crit?'#ffd36b':'#8be9ff'},{acertou:true})}
   else if(b.fantasma){}
   else if(o===P)levar(b.dano);
   else if(o===I)ferir(I,{dano:b.dano,cor:'#f2c14e'},{acertou:true});
@@ -361,7 +363,7 @@ function basicos(dt){
 }
 function fimDaPartida(venceu){
  $('#res').innerHTML=`<p><strong>${venceu?'Vitória!':'Derrota'}</strong></p><p>${venceu?'Você destruiu a torre inimiga.':'Sua torre caiu.'} Abates ${st.abates} · Mortes ${st.mortes} · Nível ${st.nivel}</p>`;
- $('#res').hidden=false;Object.assign(st,{abates:0,mortes:0,ouro:0,cs:0,xp:0,nivel:1,pontos:0,poder:0,bota:0,anel:0,rank:{Q:0,W:0,E:0,R:0}});
+ $('#res').hidden=false;Object.assign(st,{abates:0,mortes:0,ouro:0,cs:0,xp:0,nivel:1,pontos:0,poder:0,bota:0,anel:0,lente:0,vida:0,veloz:0,critico:0,rank:{Q:0,W:0,E:0,R:0}});
  reiniciar();abrir(true);$('#caixa').scrollTop=0;
 }
 function torresAgem(dt){
@@ -562,13 +564,13 @@ function desenhar(){
  for(let i=0;i<40;i++){const x=(i*521)%(L+400)-200+Math.sin(t*.7+i)*30,y=(i%2?1:-1)*(M+40+(i*173)%420)+Math.cos(t*.9+i)*24;g.globalAlpha=.35+.5*Math.abs(Math.sin(t+i));brilho(x,y,9,'#d8ff8a');g.globalAlpha=1}
  /* indicador de mira */
  if(armada){
-  const h=HAB[armada],a=Math.atan2(mouse.y-P.y,mouse.x-P.x),r=Math.min(dist(P,mouse),h.alc);
+  const h=comLente(HAB[armada]),a=Math.atan2(mouse.y-P.y,mouse.x-P.x),r=Math.min(dist(P,mouse),h.alc);
   g.setLineDash([22,14]);anel(P.x,P.y,h.alc,'#bff6ff66',3);g.setLineDash([]);
   if(h.tipo==='area'||h.tipo==='flash'){const x=P.x+Math.cos(a)*r,y=P.y+Math.sin(a)*r,q=h.raio||24;disco(x,y,q,h.cor+'33');anel(x,y,q,h.cor,3)}
   else if(h.tipo==='escudo')disco(P.x,P.y,h.alc,h.cor+'44');
   else for(let i=0,n=h.n||1;i<n;i++){const len=h.tipo==='avanco'?(h.dano?r:h.alc):h.alc,w=h.larg||20;g.save();g.translate(P.x,P.y);g.rotate(a+(i-(n-1)/2)*(h.abre||0));g.fillStyle=h.cor+'2e';g.fillRect(0,-w,len,w*2);g.strokeStyle=h.cor+'aa';g.lineWidth=3;g.strokeRect(0,-w,len,w*2);forma([[len,-w-14],[len+34,0],[len,w+14]],h.cor+'aa');g.restore()}
  }
- if(cfg.hit&&dist(P,I)<CLASSES[classe].alc+200)anel(P.x,P.y,CLASSES[classe].alc,dist(P,I)<CLASSES[classe].alc?'#ff6b5e88':'#ffffff22',2);
+ if(cfg.hit&&dist(P,I)<alcanceHit()+200)anel(P.x,P.y,alcanceHit(),dist(P,I)<alcanceHit()?'#ff6b5e88':'#ffffff22',2);
  /* áreas */
  for(const a of areas){
   if(a.h.tipo==='area'){const R=a.h.raio,K=a.h.cor;
@@ -651,15 +653,18 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{const k=e.code.replace('Key','');if(armada===k&&cfg.modo==='soltar'){usar(k,mouse);armada=null}});
 
-const ITENS=[
- {id:'poder',nome:'Cristal de poder',desc:'+25% de dano nas habilidades e no hit',preco:500},
- {id:'bota',nome:'Botas ligeiras',desc:'+20% de velocidade para andar',preco:350},
- {id:'anel',nome:'Anel do tempo',desc:'recargas 25% menores',preco:450}];
+const BOTAS={id:'bota',nome:'Botas ligeiras',desc:'+20% de velocidade para andar',preco:350};
+const LOJA={
+ mago:[{id:'poder',nome:'Cristal de poder',desc:'+25% de dano',preco:500},{id:'lente',nome:'Lente arcana',desc:'+20% de alcance nas habilidades e no hit',preco:450},BOTAS],
+ tanque:[{id:'vida',nome:'Coração de titã',desc:'+600 de vida máxima',preco:500},{id:'anel',nome:'Anel do tempo',desc:'recargas 25% menores',preco:450},BOTAS],
+ atirador:[{id:'veloz',nome:'Arco veloz',desc:'hit básico 35% mais rápido',preco:450},{id:'critico',nome:'Lâmina certeira',desc:'25% de chance de o hit causar o dobro',preco:500},BOTAS]};
+const itensDaClasse=()=>LOJA[classe];
+function comprar(it){st.ouro-=it.preco;st[it.id]=1;if(it.id==='vida'){P.max+=600;P.hp+=600}nota(700,1400,.2,'triangle',.08);vitrine()}
 function vitrine(){
  $('#saldo').textContent='Seu ouro: '+st.ouro;$('#itens').innerHTML='';
- for(const it of ITENS){const b=document.createElement('button');b.className='item';b.disabled=!!st[it.id]||st.ouro<it.preco;
+ for(const it of itensDaClasse()){const b=document.createElement('button');b.className='item';b.disabled=!!st[it.id]||st.ouro<it.preco;
   b.innerHTML=`<span>${it.nome}<small>${it.desc}</small></span><em>${st[it.id]?'Comprado':it.preco+' ouro'}</em>`;
-  b.onclick=()=>{st.ouro-=it.preco;st[it.id]=1;nota(700,1400,.2,'triangle',.08);vitrine()};$('#itens').append(b)}}
+  b.onclick=()=>comprar(it);$('#itens').append(b)}}
 function loja(v){
  if(online)return;
  if(v&&!$('#menu').hidden)return;
@@ -715,7 +720,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v7';
+const VERSAO='v8';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
@@ -860,7 +865,7 @@ const flashVazio=document.createElement('button');flashVazio.disabled=true;flash
 /* aviso de compra: aparece quando dá para pagar algum item que ainda falta */
 let podia='';
 function avisoDeCompra(){
- const lista=online?[]:ITENS.filter(i=>!st[i.id]&&st.ouro>=i.preco),chave=lista.map(i=>i.id).join();
+ const lista=online?[]:itensDaClasse().filter(i=>!st[i.id]&&st.ouro>=i.preco),chave=lista.map(i=>i.id).join();
  if(chave===podia)return;
  const novo=lista.some(i=>!podia.split(',').includes(i.id));podia=chave;
  $('#aviso').hidden=!lista.length;$('#abreLoja').classList.toggle('chama',!!lista.length);
