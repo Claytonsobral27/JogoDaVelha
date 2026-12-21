@@ -89,13 +89,15 @@ td:first-child{color:var(--ouro);width:92px}
 #abreLoja.chama{background:var(--ouro);color:#1b1606;font-weight:700}
 @keyframes pulsa{to{box-shadow:0 0 0 7px #f2c14e44,0 4px 16px #000a}}
 @media(prefers-reduced-motion:reduce){#aviso{animation:none}}
+#nome,.op #nome{font:inherit;color:var(--txt);background:#0b1a17;border:1px solid var(--linha);border-radius:4px;padding:6px 10px;min-width:0;width:60%;-webkit-user-select:text;user-select:text}
+.lado small{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <div id="jogo">
 <canvas id="c"></canvas>
 <div id="topo"><div id="placar"></div><div style="display:flex;gap:8px;align-items:flex-start"><button id="abreLoja">Loja (P)</button><button id="pausa">Opções</button></div></div>
 <div id="relogio" hidden></div>
 <div id="hud" aria-label="Placar">
-<div id="faixa"><div class="lado azul"><small>VOCÊ</small><b id="hk1">0</b></div>
+<div id="faixa"><div class="lado azul"><small id="hn1">VOCÊ</small><b id="hk1">0</b></div>
 <div id="meio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M13 19l6-6M17 17l3 3M20 4 9 15M5 13l6 6M7 17l-3 3"/></svg><span id="ht">00:00</span></div>
 <div class="lado verm"><b id="hk2">0</b><small id="hn2">ALVO</small></div></div>
 <div id="extra"><span>A/M <b id="hkd">0/0</b></span><span>Nível <b id="hnv">1</b></span><span>Tropas <b id="hcs">0</b></span><span class="ouro">Ouro <b id="hg">0</b></span></div>
@@ -107,6 +109,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="menu"><div id="caixa" data-modo="treino">
 <h1>Treino Rota do Meio</h1>
 <div id="res" hidden></div>
+<label class="op">Seu nome<input id="nome" maxlength="12" placeholder="Digite seu nome" autocomplete="nickname"></label>
 <div id="modos"><button data-m="treino" aria-pressed="true">Treino</button><button data-m="online" aria-pressed="false">Online 1x1</button></div>
 <p>Escolha seu personagem</p>
 <div id="classes"></div>
@@ -115,7 +118,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v6</p>
+<p id="diag" style="font-size:12px">Versão v7</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
@@ -183,9 +186,9 @@ const NIVEIS=[
  {nome:'Fácil',anda:220,desvio:0,reflexo:0,pausa:3.2,aviso:.7,tiro:700,dano:120,preve:0,desc:'O alvo anda devagar, não desvia e atira pouco.'},
  {nome:'Médio',anda:330,desvio:.55,reflexo:.24,pausa:2,aviso:.45,tiro:1050,dano:200,preve:0,desc:'O alvo desvia de parte das habilidades e atira com frequência.'},
  {nome:'Difícil',anda:370,desvio:.85,reflexo:.14,pausa:1.2,aviso:.32,tiro:1300,dano:250,preve:1,desc:'O alvo desvia quase sempre, atira rápido e mira para onde você está indo.'}];
-const cfg={dif:2,modo:'rapido',atira:true,tropas:true,semcd:false,so:'',som:true,hit:true,torres:true,classe:'mago'};
+const cfg={dif:2,modo:'rapido',atira:true,tropas:true,semcd:false,so:'',som:true,hit:true,torres:true,nome:'',classe:'mago'};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('rm-cfg')||'{}'))}catch(e){}
-usarClasse(cfg.classe);$('#dif').value=cfg.dif;$('#so').value=cfg.so;$('#modo').value=cfg.modo;
+usarClasse(cfg.classe);$('#nome').value=cfg.nome;$('#dif').value=cfg.dif;$('#so').value=cfg.so;$('#modo').value=cfg.modo;
 for(const k of ['atira','tropas','semcd','som','hit','torres'])$('#'+k).checked=cfg[k];
 
 let P,I,cd,tiros,areas,tropas,textos,st,onda,pausado=true,armada=null,mouse={x:0,y:0},W,H,escala=1,ang=-.5,cam={x:800,y:0},toque=false,parts=[],tremor=0,golpes=[],duracao=0,torres=[];
@@ -197,6 +200,10 @@ function reiniciar(){
 }
 zerar();reiniciar();
 
+const limpaNome=t=>String(t||'').replace(/\s+/g,' ').trim().slice(0,12);
+const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const meuNome=()=>limpaNome(cfg.nome)||'VOCÊ';
+const nomeRival=()=>online?online.nome||'AMIGO':'ALVO';
 const lim=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function segD(p,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,t=lim(((p.x-ax)*dx+(p.y-ay)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(p.x-ax-dx*t,p.y-ay-dy*t)}
@@ -579,8 +586,8 @@ function desenhar(){
  const fundoTela=o=>o.x*Math.sin(ang)+o.y*Math.cos(ang);
  const cena=[{x:110,y:0,d:()=>torre(torres[0],'#4fd1e0',t)},{x:L-110,y:0,d:()=>torre(torres[1],'#ff6b5e',t)},
   ...tropas.map(m=>({x:m.x,y:m.y,d:()=>{tropa(m,t);vida(m,m.lado<0?'#4fd1e0':'#ff6b5e',40,58)}})),
-  {x:P.x,y:P.y,d:()=>{boneco(P,true,t);vida(P,'#5ee08a',96,108,'VOCÊ')}},
-  {x:I.x,y:I.y,d:()=>{boneco(I,false,t);vida(I,'#ff6b5e',110,122,online?'AMIGO':'ALVO')}}];
+  {x:P.x,y:P.y,d:()=>{boneco(P,true,t);vida(P,'#5ee08a',96,108,meuNome())}},
+  {x:I.x,y:I.y,d:()=>{boneco(I,false,t);vida(I,'#ff6b5e',110,122,nomeRival())}}];
  cena.sort((a,b)=>fundoTela(a)-fundoTela(b)).forEach(o=>o.d());
  for(const b of golpes){const c=b.meu?'#8be9ff':'#ff8a5e';brilho(b.x,b.y,30,c+'cc');disco(b.x,b.y,9,'#fff')}
  /* projéteis */
@@ -631,6 +638,7 @@ cv.addEventListener('pointermove',e=>{ponto(e);if(segurando)irPara()});
 addEventListener('pointerup',()=>segurando=false);
 $('#jogo').addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{
+ if(e.target.tagName==='INPUT'&&e.target.type!=='checkbox')return;
  if(e.code==='KeyP'&&!e.repeat){loja($('#loja').hidden);return}
  if(e.code==='Escape'){if(!$('#loja').hidden){loja(false);return}armada?armada=null:abrir(!pausado);return}
  if(pausado||e.repeat||e.ctrlKey||e.metaKey)return;
@@ -662,6 +670,7 @@ function abrir(v){if(v){$('#loja').hidden=true;
   for(const b of $('#modos').children)b.disabled=!!online||!!desafio}pausado=v;armada=null;segurando=false;$('#menu').hidden=!v;
  if(v){$('#ir').textContent=desafio?'Continuar desafio':'Treino livre';$('#desafio').textContent=desafio?'Abandonar desafio':'Desafio de 60 segundos';
   for(const id of ['dif','so','atira','tropas','semcd','hit','torres'])$('#'+id).disabled=!!desafio;
+  $('#nome').disabled=!!desafio||!!online||!!cli;
   for(const b of $('#classes').children)b.disabled=!!desafio||!!online||!!cli}}
 let desafio=null,tempo=0;
 function encerrar(){st=desafio.st;Object.assign(cfg,desafio.cfg);desafio=null;tempo=0;reiniciar();$('#relogio').hidden=true}
@@ -672,7 +681,7 @@ function terminar(){
  let rec={};try{rec=JSON.parse(localStorage.getItem('rm-rec')||'{}')}catch(e){}
  const ch=classe+'-'+cfg.dif,antes=rec[ch]||0,novo=pontos>antes;if(novo){rec[ch]=pontos;try{localStorage.setItem('rm-rec',JSON.stringify(rec))}catch(e){}}
  const dica=st.atras>st.frente+1?'Seus tiros passaram mais atrás: mire mais à frente do alvo.':st.frente>st.atras+1?'Você antecipou demais: mire mais perto do alvo.':'';
- $('#res').innerHTML=`<p>Desafio · ${CLASSES[classe].nome} · nível ${nivel}</p><p><strong>${pontos} pontos · nota ${nota}</strong></p><p>Precisão ${prec}% (${a} de ${u}) · Abates ${st.abates} · Levou ${st.levou}</p><p>Atrasados ${st.atras} · Adiantados ${st.frente}</p><p>${novo?'Novo recorde!':'Recorde neste nível: '+antes}</p><p>${dica}</p>`;
+ $('#res').innerHTML=`<p>${cfg.nome?esc(limpaNome(cfg.nome))+' · ':''}Desafio · ${CLASSES[classe].nome} · nível ${nivel}</p><p><strong>${pontos} pontos · nota ${nota}</strong></p><p>Precisão ${prec}% (${a} de ${u}) · Abates ${st.abates} · Levou ${st.levou}</p><p>Atrasados ${st.atras} · Adiantados ${st.frente}</p><p>${novo?'Novo recorde!':'Recorde neste nível: '+antes}</p><p>${dica}</p>`;
  $('#res').hidden=false;encerrar();abrir(true);$('#caixa').scrollTop=0;
 }
 $('#pausa').onclick=()=>abrir(true);
@@ -706,7 +715,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v6';
+const VERSAO='v7';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
@@ -740,7 +749,7 @@ function conectar(minha,codigo){
  minha.timer=setInterval(()=>{
   diagnostico();
   if(!pronto)return;
-  if(!online){if(!anfitriao){if(Date.now()-inicio>25000)falhou('Sala não encontrada. Confira o código e se quem criou está com o jogo aberto.');else enviar({t:'oi',classe})}return}
+  if(!online){if(!anfitriao){if(Date.now()-inicio>25000)falhou('Sala não encontrada. Confira o código e se quem criou está com o jogo aberto.');else enviar({t:'oi',nome:meuNome()==='VOCÊ'?'':meuNome(),classe})}return}
   const mudo=Date.now()-minha.visto;
   if(mudo>25000)falhou('Perdemos o sinal do seu amigo.');
   else{status(mudo>4000?'Sem sinal do seu amigo, esperando...':'Duelo em andamento.');enviar({t:'ping',ts:Date.now()})}
@@ -754,7 +763,7 @@ function conectar(minha,codigo){
     if(!pronto){pronto=true;inicio=Date.now();clearTimeout(desiste);
      if(anfitriao){status('Sala criada. Espere seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false}
      else status('Procurando a sala '+sala+'...')}
-    if(!anfitriao&&!online)enviar({t:'oi',classe});
+    if(!anfitriao&&!online)enviar({t:'oi',nome:meuNome()==='VOCÊ'?'':meuNome(),classe});
    });
   });
   c.on('error',()=>{});
@@ -762,7 +771,7 @@ function conectar(minha,codigo){
    if(!m||typeof m.de!=='string')return;
    if(m.t==='oi'){
     if(anfitriao){if(minha.rival&&minha.rival!==m.de)return;
-     const novo=!minha.rival;minha.rival=m.de;minha.canal=minha.canal||c;minha.visto=Date.now();enviar({t:'oi',classe,para:m.de});if(novo)receber(m)}
+     const novo=!minha.rival;minha.rival=m.de;minha.canal=minha.canal||c;minha.visto=Date.now();enviar({t:'oi',nome:meuNome()==='VOCÊ'?'':meuNome(),classe,para:m.de});if(novo)receber(m)}
     else{if(m.para!==minha.eu||minha.rival)return;minha.rival=m.de;minha.canal=c;minha.visto=Date.now();receber(m)}
     return}
    /* só aceita o que vem pelo servidor escolhido, para não contar nada duas vezes */
@@ -770,16 +779,16 @@ function conectar(minha,codigo){
    minha.visto=Date.now();
    if(m.t==='ping')return enviar({t:'pong',ts:m.ts});
    if(m.t==='pong'){minha.ping=Math.round(num(Date.now()-m.ts,0,9999));return}
-   if(m.t==='tchau')return falhou('Seu amigo saiu da sala.');
+   if(m.t==='tchau')return falhou(nomeRival()+' saiu da sala.');
    receber(m);
   });
  }
 }
-function comecar(rival){
+function comecar(rival,nomeDoRival=online&&online.nome||''){
  if(!salvo)salvo={st,cfg:{...cfg}};
  Object.assign(cfg,{dif:0,atira:false,tropas:false,semcd:false,so:'',hit:true,torres:false});zerar();reiniciar();$('#abreLoja').hidden=true;
  const C=CLASSES[rival];
- online={classe:rival,eu:0,ele:0,fim:false,quero:false,queroEle:false,alvo:null};
+ online={nome:nomeDoRival,classe:rival,eu:0,ele:0,fim:false,quero:false,queroEle:false,alvo:null};
  Object.assign(I,{hp:C.hp,max:C.hp,r:rival==='tanque'?36:30});nascer();
  I.x=anfitriao?1600:600;I.y=0;cam.x=(P.x+I.x)/2;cam.y=0;
  $('#convite').hidden=true;$('#res').hidden=true;$('#revanche').hidden=true;status('Duelo em andamento.');
@@ -793,7 +802,7 @@ function sair(){
 }
 function fimDeJogo(){
  online.fim=true;const venceu=online.eu>online.ele;
- $('#res').innerHTML=`<p><strong>${venceu?'Vitória!':'Derrota'}</strong></p><p>Placar: você ${online.eu} x ${online.ele} amigo</p>`;
+ $('#res').innerHTML=`<p><strong>${venceu?'Vitória!':'Derrota'}</strong></p><p>Placar: ${esc(meuNome())} ${online.eu} x ${online.ele} ${esc(nomeRival())}</p>`;
  $('#res').hidden=false;$('#revanche').hidden=false;$('#revanche').disabled=false;$('#revanche').textContent='Revanche';abrir(true);$('#caixa').scrollTop=0;
 }
 function revanche(){if(online&&online.quero&&online.queroEle)comecar(online.classe)}
@@ -802,7 +811,7 @@ function caiu(){
  if(online.ele>=VITORIA)fimDeJogo();
 }
 function receber(m){
- if(m.t==='oi'){const rival=Object.hasOwn(CLASSES,m.classe)?m.classe:'mago';if(!online)comecar(rival);return}
+ if(m.t==='oi'){const rival=Object.hasOwn(CLASSES,m.classe)?m.classe:'mago';if(!online)comecar(rival,limpaNome(m.nome));return}
  if(!online)return;
  if(m.t==='pos'){online.alvo={x:num(m.x,0,L),y:num(m.y,-M,M)};I.face=num(m.f,-7,7);I.hp=num(m.hp,0,I.max);I.escudo=num(m.e,0,1000);I.atordoado=num(m.s,0,3);return}
  if(m.t==='revanche'){online.queroEle=true;if(!online.quero)$('#revanche').textContent='Seu amigo quer revanche';revanche();return}
@@ -843,9 +852,9 @@ $('#revanche').onclick=()=>{if(!online)return;online.quero=true;enviar({t:'revan
 let hudAntes='';
 function placarDeCima(){
  const a=online?online.eu:st.abates,m=online?online.ele:st.mortes,seg=Math.floor(duracao);
- const v=[a,m,String(seg/60|0).padStart(2,'0')+':'+String(seg%60).padStart(2,'0'),online?'AMIGO':'ALVO',a+'/'+m,st.cs,st.ouro,online?1:st.nivel];
- if(v.join()===hudAntes)return;hudAntes=v.join();
- ['hk1','hk2','ht','hn2','hkd','hcs','hg','hnv'].forEach((id,i)=>$('#'+id).textContent=v[i])}
+ const v=[a,m,String(seg/60|0).padStart(2,'0')+':'+String(seg%60).padStart(2,'0'),nomeRival(),a+'/'+m,st.cs,st.ouro,online?1:st.nivel,meuNome()];
+ if(JSON.stringify(v)===hudAntes)return;hudAntes=JSON.stringify(v);
+ ['hk1','hk2','ht','hn2','hkd','hcs','hg','hnv','hn1'].forEach((id,i)=>$('#'+id).textContent=v[i])}
 for(const k of 'QWER'){const b=document.createElement('button');b.textContent='+'+k;b.setAttribute('aria-label','Melhorar '+k);b.onclick=()=>{melhorar(k);b.blur()};$('#sobe').append(b)}
 const flashVazio=document.createElement('button');flashVazio.disabled=true;flashVazio.textContent='+F';$('#sobe').append(flashVazio);
 /* aviso de compra: aparece quando dá para pagar algum item que ainda falta */
@@ -859,6 +868,7 @@ function avisoDeCompra(){
  $('#aviso').textContent=`Ouro suficiente! Compre ${lista.length>1?'um item':lista[0].nome} na Loja (toque aqui ou aperte P)`;
  if(novo)[880,1175].forEach((f,i)=>nota(f,f,.18,'triangle',.09,i*.12))}
 $('#aviso').onclick=()=>loja(true);
+$('#nome').oninput=()=>{cfg.nome=$('#nome').value;try{localStorage.setItem('rm-cfg',JSON.stringify(cfg))}catch(e){}};
 const pct=s=>s.u?Math.round(100*s.a/s.u)+'%':'–';
 let antes=performance.now(),html='';
 (function quadro(t){
