@@ -82,6 +82,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
+<p id="diag" style="font-size:12px">Versão v3</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
@@ -628,67 +629,74 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-/* a primeira letra do código diz em qual servidor a sala está */
-const INICIAIS=['ABCDEFGHJKM','NPQRSTUVWXY'];
+const VERSAO='v3';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
 const sorteia=s=>s[Math.random()*s.length|0];
 function enviar(m){
- if(!cli||!cli.connected||!rede)return;
- cli.publish(rede.saida,JSON.stringify({...m,de:rede.eu}),{qos:m.t==='pos'||m.t==='ping'||m.t==='pong'?0:1});
+ if(!rede||!rede.saida)return;
+ const texto=JSON.stringify({...m,de:rede.eu}),qos=m.t==='pos'||m.t==='ping'||m.t==='pong'?0:1;
+ /* antes de achar o amigo, manda por todos os servidores; depois, só pelo que respondeu */
+ for(const c of rede.canal?[rede.canal]:rede.clientes)if(c.connected)c.publish(rede.saida,texto,{qos});
+}
+function diagnostico(){
+ $('#diag').textContent=rede?'Versão '+VERSAO+' · '+rede.clientes.map((c,i)=>'servidor '+(i+1)+': '+(c.connected?'ligado':'sem resposta')).join(' · '):'Versão '+VERSAO;
 }
 function carregarMqtt(){return window.mqtt?Promise.resolve():new Promise((ok,erro)=>{const s=document.createElement('script');s.src=MQTTJS;s.onload=ok;s.onerror=()=>{s.remove();erro()};document.head.append(s)})}
-function desligar(){if(rede)clearInterval(rede.timer);const c=cli;cli=null;rede=null;if(c)c.end();$('#convite').hidden=true}
+function desligar(){const r=rede;cli=null;rede=null;if(r){clearInterval(r.timer);for(const c of r.clientes)c.end()}$('#convite').hidden=true}
 function falhou(t){sair();status(t)}
 async function abrirSala(codigo){
  desligar();anfitriao=!codigo;status('Carregando a conexão...');
- const minha=rede={eu:Math.random().toString(36).slice(2,10),rival:null,visto:0,ping:0,timer:0};
+ const minha=rede={eu:Math.random().toString(36).slice(2,10),rival:null,visto:0,ping:0,timer:0,clientes:[],canal:null,saida:''};diagnostico();
  try{await carregarMqtt()}catch(e){if(rede===minha)falhou('Não consegui carregar a conexão. Confira sua internet ou desative o bloqueador de anúncios.');return}
  if(rede!==minha)return;
- if(codigo)conectar(minha,codigo,Math.max(0,INICIAIS.findIndex(l=>l.includes(codigo[0]))));
- else conectar(minha,null,0);
+ conectar(minha,codigo);
 }
-function conectar(minha,codigo,i){
+function conectar(minha,codigo){
  status('Falando com o servidor de salas...');
- const c=mqtt.connect(SERVIDORES[i],{connectTimeout:8000,reconnectPeriod:2000,keepalive:30,queueQoSZero:false});
- cli=c;let pronto=false;
- const desiste=setTimeout(()=>{if(cli!==c||pronto)return;c.end(true);
-  if(!codigo&&i+1<SERVIDORES.length)conectar(minha,null,i+1);
-  else falhou('O servidor de salas não respondeu. Desative VPN ou bloqueador de anúncios, ou troque de rede.')},10000);
- c.on('connect',()=>{if(cli!==c||pronto)return;pronto=true;clearTimeout(desiste);
-  const sala=codigo||sorteia(INICIAIS[i])+Array.from({length:4},()=>sorteia('ABCDEFGHJKMNPQRSTUVWXYZ23456789')).join('');
-  const base='rotameio/v2/'+sala+'/';
-  minha.saida=base+(anfitriao?'a':'b');
-  c.subscribe(base+(anfitriao?'b':'a'),{qos:1},erro=>{
-   if(cli!==c)return;
-   if(erro)return falhou('O servidor recusou a sala. Tente de novo.');
-   if(anfitriao){status('Sala criada. Espere seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false}
-   else status('Procurando a sala '+sala+'...');
-   const inicio=Date.now();
-   minha.timer=setInterval(()=>{
-    if(!online){if(!anfitriao){if(Date.now()-inicio>20000)falhou('Sala não encontrada. Confira o código e se quem criou está com o jogo aberto.');else enviar({t:'oi',classe})}return}
-    const mudo=Date.now()-minha.visto;
-    if(mudo>25000)falhou('Perdemos o sinal do seu amigo.');
-    else{status(mudo>4000?'Sem sinal do seu amigo, esperando...':'Duelo em andamento.');enviar({t:'ping',ts:Date.now()})}
-   },1000);
-   if(!anfitriao)enviar({t:'oi',classe});
+ const sala=codigo||Array.from({length:5},()=>sorteia('ABCDEFGHJKMNPQRSTUVWXYZ23456789')).join('');
+ const base='rotameio/v3/'+sala+'/',entrada=base+(anfitriao?'b':'a');
+ minha.saida=base+(anfitriao?'a':'b');
+ let pronto=false,inicio=0;
+ const desiste=setTimeout(()=>{if(rede===minha&&!pronto)falhou('Nenhum servidor de salas respondeu. Desative VPN ou bloqueador de anúncios, ou troque de rede.')},15000);
+ minha.timer=setInterval(()=>{
+  diagnostico();
+  if(!pronto)return;
+  if(!online){if(!anfitriao){if(Date.now()-inicio>25000)falhou('Sala não encontrada. Confira o código e se quem criou está com o jogo aberto.');else enviar({t:'oi',classe})}return}
+  const mudo=Date.now()-minha.visto;
+  if(mudo>25000)falhou('Perdemos o sinal do seu amigo.');
+  else{status(mudo>4000?'Sem sinal do seu amigo, esperando...':'Duelo em andamento.');enviar({t:'ping',ts:Date.now()})}
+ },1000);
+ for(const url of SERVIDORES){
+  const c=mqtt.connect(url,{connectTimeout:8000,reconnectPeriod:2000,keepalive:30,queueQoSZero:false});
+  minha.clientes.push(c);cli=cli||c;
+  c.on('connect',()=>{if(rede!==minha)return;
+   c.subscribe(entrada,{qos:1},erro=>{
+    if(rede!==minha||erro)return;diagnostico();
+    if(!pronto){pronto=true;inicio=Date.now();clearTimeout(desiste);
+     if(anfitriao){status('Sala criada. Espere seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false}
+     else status('Procurando a sala '+sala+'...')}
+    if(!anfitriao&&!online)enviar({t:'oi',classe});
+   });
   });
- });
- c.on('message',(topico,dados)=>{if(cli!==c)return;let m;try{m=JSON.parse(dados.toString())}catch(e){return}
-  if(!m||typeof m.de!=='string')return;
-  if(m.t==='oi'&&anfitriao){
-   if(minha.rival&&minha.rival!==m.de)return;
-   if(!minha.rival&&m.para)return;
-   minha.rival=m.de;minha.visto=Date.now();enviar({t:'oi',classe,para:m.de});receber(m);return}
-  if(m.t==='oi'){if(m.para!==minha.eu)return;minha.rival=m.de;minha.visto=Date.now();receber(m);return}
-  if(m.de!==minha.rival)return;
-  minha.visto=Date.now();
-  if(m.t==='ping')return enviar({t:'pong',ts:m.ts});
-  if(m.t==='pong'){minha.ping=Math.round(num(Date.now()-m.ts,0,9999));return}
-  if(m.t==='tchau')return falhou('Seu amigo saiu da sala.');
-  receber(m);
- });
+  c.on('error',()=>{});
+  c.on('message',(topico,dados)=>{if(rede!==minha)return;let m;try{m=JSON.parse(dados.toString())}catch(e){return}
+   if(!m||typeof m.de!=='string')return;
+   if(m.t==='oi'){
+    if(anfitriao){if(minha.rival&&minha.rival!==m.de)return;
+     const novo=!minha.rival;minha.rival=m.de;minha.canal=minha.canal||c;minha.visto=Date.now();enviar({t:'oi',classe,para:m.de});if(novo)receber(m)}
+    else{if(m.para!==minha.eu||minha.rival)return;minha.rival=m.de;minha.canal=c;minha.visto=Date.now();receber(m)}
+    return}
+   /* só aceita o que vem pelo servidor escolhido, para não contar nada duas vezes */
+   if(m.de!==minha.rival||c!==minha.canal)return;
+   minha.visto=Date.now();
+   if(m.t==='ping')return enviar({t:'pong',ts:m.ts});
+   if(m.t==='pong'){minha.ping=Math.round(num(Date.now()-m.ts,0,9999));return}
+   if(m.t==='tchau')return falhou('Seu amigo saiu da sala.');
+   receber(m);
+  });
+ }
 }
 function comecar(rival){
  if(!salvo)salvo={st,cfg:{...cfg}};
