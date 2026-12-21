@@ -80,6 +80,11 @@ td:first-child{color:var(--ouro);width:92px}
 #extra b{color:var(--txt)}
 #extra .ouro b{color:var(--ouro)}
 @media(max-width:960px){#topo{top:80px}#relogio{top:190px}}
+#sobe{position:absolute;bottom:86px;left:0;right:0;display:flex;justify-content:center;gap:8px;pointer-events:none}
+#sobe button{pointer-events:auto;width:64px;border-color:var(--ouro);color:var(--ouro);font-weight:700}
+#sobe button:disabled{visibility:hidden}
+.hab em{position:absolute;top:3px;right:4px;font-size:9px;font-style:normal;color:var(--ouro);letter-spacing:-1px}
+@media(max-width:480px){#sobe button{width:56px}}
 </style>
 <div id="jogo">
 <canvas id="c"></canvas>
@@ -89,8 +94,9 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="faixa"><div class="lado azul"><small>VOCÊ</small><b id="hk1">0</b></div>
 <div id="meio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M13 19l6-6M17 17l3 3M20 4 9 15M5 13l6 6M7 17l-3 3"/></svg><span id="ht">00:00</span></div>
 <div class="lado verm"><b id="hk2">0</b><small id="hn2">ALVO</small></div></div>
-<div id="extra"><span>A/M <b id="hkd">0/0</b></span><span>Tropas <b id="hcs">0</b></span><span class="ouro">Ouro <b id="hg">0</b></span></div>
+<div id="extra"><span>A/M <b id="hkd">0/0</b></span><span>Nível <b id="hnv">1</b></span><span>Tropas <b id="hcs">0</b></span><span class="ouro">Ouro <b id="hg">0</b></span></div>
 </div>
+<div id="sobe" hidden></div>
 <div id="barra"></div>
 <div id="loja" hidden><div id="vitrine"><h1>Loja</h1><p id="saldo"></p><div id="itens"></div><button id="fechaLoja">Voltar ao jogo</button></div></div>
 <div id="menu"><div id="caixa" data-modo="treino">
@@ -104,7 +110,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v4</p>
+<p id="diag" style="font-size:12px">Versão v5</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
@@ -113,6 +119,8 @@ td:first-child{color:var(--ouro);width:92px}
 <tbody id="tab"></tbody>
 <tr><td>Hit básico</td><td>clique no inimigo para bater (S ou clique no chão para parar); o inimigo bate quando está perto</td></tr>
 <tr><td>F Flash</td><td>salto curto até o mouse</td></tr>
+<tr class="treino"><td>Níveis</td><td>ganhe experiência acertando e abatendo; melhore com o botão + ou Shift + Q, W, E, R</td></tr>
+<tr class="treino"><td>Torres</td><td>clique na torre inimiga para bater; destruindo-a, você vence</td></tr>
 <tr class="treino"><td>P Loja</td><td>ouro por abate: 300 no golem, 25 na tropa</td></tr>
 <tr><td>No celular</td><td>toque no chão para andar; arraste o botão da habilidade para mirar e solte</td></tr>
 </table>
@@ -122,6 +130,7 @@ td:first-child{color:var(--ouro);width:92px}
 <label class="op">Lançamento<select id="modo"><option value="rapido">Rápido (na hora)</option><option value="soltar">Ao soltar a tecla</option></select></label>
 <label class="op treino">Inimigo atira em você<input type="checkbox" id="atira" checked></label>
 <label class="op treino">Hit básico de perto<input type="checkbox" id="hit" checked></label>
+<label class="op treino">Torres (destrua a inimiga)<input type="checkbox" id="torres" checked></label>
 <label class="op treino">Tropas na rota<input type="checkbox" id="tropas" checked></label>
 <label class="op">Sons<input type="checkbox" id="som" checked></label>
 <label class="op treino">Sem recarga<input type="checkbox" id="semcd"></label>
@@ -148,17 +157,17 @@ const CLASSES={
   Q:{nome:'Lança',desc:'tiro reto, para no primeiro alvo',tipo:'tiro',cd:4,alc:850,larg:28,vel:1300,dano:200,cast:.2,cor:'#8be9ff',ic:'lanca'},
   W:{nome:'Explosão',desc:'área no chão com atraso',tipo:'area',cd:6,alc:700,raio:120,atraso:.65,dano:250,cast:.15,cor:'#c59bff',ic:'area'},
   E:{nome:'Gancho',desc:'puxa quem for acertado',tipo:'tiro',puxa:1,cd:8,alc:750,larg:36,vel:1500,dano:150,cast:.25,cor:'#f2c14e',ic:'gancho'},
-  R:{nome:'Raio',desc:'feixe longo que atravessa tudo',tipo:'raio',cd:20,alc:1700,larg:80,atraso:.8,dano:500,cast:.8,cor:'#ffffff',ic:'raio'}}},
- tanque:{nome:'Tanque',resumo:'Muita vida, luta de perto',hp:1800,vel:335,hit:80,alc:180,ritmo:1,hab:{
+  R:{nome:'Raio',desc:'feixe longo que atravessa tudo',tipo:'raio',cd:20,alc:1700,larg:80,atraso:.8,dano:450,cast:.8,cor:'#ffffff',ic:'raio'}}},
+ tanque:{nome:'Tanque',resumo:'Muita vida, luta de perto',hp:1600,vel:335,hit:80,alc:180,ritmo:1,hab:{
   Q:{nome:'Corrente',desc:'gancho que puxa o inimigo',tipo:'tiro',puxa:1,cd:7,alc:800,larg:36,vel:1400,dano:150,cast:.25,cor:'#f2c14e',ic:'gancho'},
-  W:{nome:'Escudo',desc:'absorve 400 de dano por 3 s',tipo:'escudo',cd:10,alc:60,valor:400,dura:3,cast:0,cor:'#9be7a0',ic:'escudo'},
+  W:{nome:'Escudo',desc:'absorve 300 de dano por 3 s',tipo:'escudo',cd:10,alc:60,valor:300,dura:3,cast:0,cor:'#9be7a0',ic:'escudo'},
   E:{nome:'Investida',desc:'avança até o mouse e atordoa quem atropelar',tipo:'avanco',cd:9,alc:420,larg:30,vel:1100,dano:180,atordoa:.8,cast:0,cor:'#ffb070',ic:'avanco'},
   R:{nome:'Terremoto',desc:'área enorme que atordoa',tipo:'area',cd:22,alc:450,raio:230,atraso:.7,dano:350,atordoa:1.4,cast:.3,cor:'#ff9a4d',ic:'terra'}}},
- atirador:{nome:'Atirador',resumo:'Hit forte e de longe, pouca vida',hp:850,vel:360,hit:95,alc:430,ritmo:.7,hab:{
+ atirador:{nome:'Atirador',resumo:'Hit forte e de longe, pouca vida',hp:900,vel:360,hit:80,alc:430,ritmo:.7,hab:{
   Q:{nome:'Flecha',desc:'tiro longo, fino e rápido',tipo:'tiro',cd:4,alc:1100,larg:18,vel:1800,dano:200,cast:.2,cor:'#c8ff8a',ic:'lanca'},
-  W:{nome:'Rajada',desc:'cinco flechas em leque',tipo:'tiro',n:5,abre:.14,cd:8,alc:700,larg:15,vel:1300,dano:90,cast:.2,cor:'#7fe8c0',ic:'leque'},
+  W:{nome:'Rajada',desc:'cinco flechas em leque',tipo:'tiro',n:5,abre:.14,cd:8,alc:700,larg:15,vel:1300,dano:70,cast:.2,cor:'#7fe8c0',ic:'leque'},
   E:{nome:'Rolamento',desc:'esquiva curta, sem dano',tipo:'avanco',cd:6,alc:250,larg:0,vel:1000,dano:0,cast:0,cor:'#c8ff8a',ic:'avanco'},
-  R:{nome:'Flechão',desc:'flecha gigante que cruza o mapa e atordoa',tipo:'tiro',cd:20,alc:2200,larg:70,vel:1500,dano:450,atordoa:1,cast:.5,cor:'#ffd36b',ic:'raio'}}}};
+  R:{nome:'Flechão',desc:'flecha gigante que cruza o mapa e atordoa',tipo:'tiro',cd:20,alc:2200,larg:70,vel:1500,dano:400,atordoa:1,cast:.5,cor:'#ffd36b',ic:'raio'}}}};
 let classe='mago',HAB;
 const usarClasse=c=>{classe=CLASSES[c]?c:'mago';HAB={...CLASSES[classe].hab,F:FLASH}};
 usarClasse('mago');
@@ -169,17 +178,17 @@ const NIVEIS=[
  {nome:'Fácil',anda:220,desvio:0,reflexo:0,pausa:3.2,aviso:.7,tiro:700,dano:120,preve:0,desc:'O alvo anda devagar, não desvia e atira pouco.'},
  {nome:'Médio',anda:330,desvio:.55,reflexo:.24,pausa:2,aviso:.45,tiro:1050,dano:200,preve:0,desc:'O alvo desvia de parte das habilidades e atira com frequência.'},
  {nome:'Difícil',anda:370,desvio:.85,reflexo:.14,pausa:1.2,aviso:.32,tiro:1300,dano:250,preve:1,desc:'O alvo desvia quase sempre, atira rápido e mira para onde você está indo.'}];
-const cfg={dif:2,modo:'rapido',atira:true,tropas:true,semcd:false,so:'',som:true,hit:true,classe:'mago'};
+const cfg={dif:2,modo:'rapido',atira:true,tropas:true,semcd:false,so:'',som:true,hit:true,torres:true,classe:'mago'};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('rm-cfg')||'{}'))}catch(e){}
 usarClasse(cfg.classe);$('#dif').value=cfg.dif;$('#so').value=cfg.so;$('#modo').value=cfg.modo;
-for(const k of ['atira','tropas','semcd','som','hit'])$('#'+k).checked=cfg[k];
+for(const k of ['atira','tropas','semcd','som','hit','torres'])$('#'+k).checked=cfg[k];
 
-let P,I,cd,tiros,areas,tropas,textos,st,onda,pausado=true,armada=null,mouse={x:0,y:0},W,H,escala=1,ang=-.5,cam={x:800,y:0},toque=false,parts=[],tremor=0,golpes=[],duracao=0;
-function zerar(){st={};for(const k of 'QWER')st[k]={u:0,a:0};Object.assign(st,{abates:0,mortes:0,desv:0,levou:0,seq:0,melhor:0,atras:0,frente:0,cs:0,ouro:0,poder:0,bota:0,anel:0})}
+let P,I,cd,tiros,areas,tropas,textos,st,onda,pausado=true,armada=null,mouse={x:0,y:0},W,H,escala=1,ang=-.5,cam={x:800,y:0},toque=false,parts=[],tremor=0,golpes=[],duracao=0,torres=[];
+function zerar(){st={};for(const k of 'QWER')st[k]={u:0,a:0};Object.assign(st,{abates:0,mortes:0,desv:0,levou:0,seq:0,melhor:0,atras:0,frente:0,cs:0,xp:0,nivel:1,pontos:0,rank:{Q:0,W:0,E:0,R:0},ouro:0,poder:0,bota:0,anel:0})}
 function reiniciar(){
- const C=CLASSES[classe];P={x:600,y:0,r:classe==='tanque'?36:30,hp:C.hp,max:C.hp,vel:C.vel,escudo:0,escudoT:0,carga:null,dest:null,trava:0,face:0};
+ const C=CLASSES[classe],vidaMax=C.hp+60*((st&&st.nivel||1)-1);P={x:600,y:0,r:classe==='tanque'?36:30,hp:vidaMax,max:vidaMax,vel:C.vel,escudo:0,escudoT:0,carga:null,dest:null,trava:0,face:0};
  I={x:1200,y:0,r:34,hp:1200,max:1200,vel:330,vx:0,vy:0,pensa:0,tiro:2.5,mira:null,puxado:0,esq:null,atordoado:0,escudo:0,face:0};
- cd={Q:0,W:0,E:0,R:0,F:0};tiros=[];areas=[];golpes=[];tropas=[];duracao=0;textos=[];parts=[];onda=1;
+ cd={Q:0,W:0,E:0,R:0,F:0};tiros=[];areas=[];golpes=[];tropas=[];duracao=0;torres=[-1,1].map(lado=>({lado,x:lado<0?110:L-110,y:0,r:55,hp:2500,max:2500,espera:0,torre:true}));textos=[];parts=[];onda=1;
 }
 zerar();reiniciar();
 
@@ -215,9 +224,9 @@ function usar(k,alvo){
  if(online&&(online.fim||P.atordoado>0||P.puxado))return;
  if(pausado||cd[k]>0||P.carga||(P.trava>0&&k!=='F'))return;
  const h=HAB[k],a=Math.atan2(alvo.y-P.y,alvo.x-P.x),d=dist(P,alvo);
- cd[k]=cfg.semcd||k===cfg.so?.6:h.cd*(st.anel?.75:1);P.face=a;SOM[k]();
+ cd[k]=cfg.semcd||k===cfg.so?.6:h.cd*(st.anel?.75:1)*(1-.08*(st.rank[k]||0));P.face=a;SOM[k]();
  if(h.tipo==='flash'){const r=Math.min(d,h.alc);P.x=lim(P.x+Math.cos(a)*r,30,L-30);P.y=lim(P.y+Math.sin(a)*r,-M+30,M-30);P.dest=null;texto(P,'flash',h.cor);return}
- if(h.tipo==='escudo'){P.escudo=h.valor;P.escudoT=h.dura;texto(P,'ESCUDO',h.cor);return}
+ if(h.tipo==='escudo'){P.escudo=Math.round(h.valor*bonus(k));P.escudoT=h.dura;texto(P,'ESCUDO',h.cor);return}
  P.trava=h.cast;
  if(online){P.imune=0;const q=h.tipo==='area',r=Math.min(d,h.alc);enviar({t:'cast',k,x:q?P.x+Math.cos(a)*r:P.x,y:q?P.y+Math.sin(a)*r:P.y,a})}
  const uso={k,acertou:false,pend:true,n:h.n||1};
@@ -232,7 +241,7 @@ function avancar(dt){
  const c=P.carga;if(!c)return;
  const passo=Math.min(c.resta,c.h.vel*dt),ax=P.x,ay=P.y;
  P.x=lim(P.x+Math.cos(c.a)*passo,30,L-30);P.y=lim(P.y+Math.sin(c.a)*passo,-M+30,M-30);c.resta-=passo;faisca(P.x,P.y,c.h.cor,2,80);
- if(c.h.dano)for(const o of[I,...tropas.filter(m=>m.lado>0)])
+ if(c.h.dano)for(const o of alvosMeus())
   if(!c.bateu.includes(o)&&segD(o,ax,ay,P.x,P.y)<o.r+P.r+c.h.larg){c.bateu.push(o);ferir(o,c.h,c.uso);atordoar(o,c.h)}
  if(c.resta<=0){P.carga=null;if(c.h.dano)fechar(c.uso)}
 }
@@ -243,15 +252,24 @@ function erro(lado,v){
  if(lado*v<0){st.atras++;aviso('ATRASADO')}else{st.frente++;aviso('ADIANTADO')}}
 function fechar(uso){if(!uso.pend)return;uso.pend=false;
  if(uso.acertou){st.seq++;st.melhor=Math.max(st.melhor,st.seq)}else st.seq=0}
+function ganhar(xp){
+ if(online||desafio)return;
+ st.xp+=xp;
+ while(st.nivel<9&&st.xp>=150){st.xp-=150;st.nivel++;st.pontos++;P.max+=60;P.hp+=60;texto(P,'NÍVEL '+st.nivel,'#8be9ff');nota(600,1200,.3,'triangle',.09)}
+}
+function melhorar(k){if(!st.pontos||st.rank[k]>=3||online||desafio)return;st.pontos--;st.rank[k]++;texto(P,k+' melhorado','#f2c14e')}
+const bonus=k=>1+.2*(st.rank[k]||0);
+function alvosMeus(){const t=cfg.torres&&torres[1].hp>0?[torres[1]]:[];return[I,...tropas.filter(m=>m.lado>0),...t]}
 function ferir(alvo,h,uso){
+ if(uso.k&&st.rank[uso.k])h={...h,dano:Math.round(h.dano*bonus(uso.k))};
  const antesHp=alvo.hp;if(st.poder)h={...h,dano:Math.round(h.dano*1.25)};alvo.hp-=h.dano;
- if(alvo!==I&&antesHp>0&&alvo.hp<=0){st.ouro+=25;st.cs++;texto(alvo,'+25 ouro','#f2c14e')}
+ if(alvo!==I&&antesHp>0&&alvo.hp<=0){st.ouro+=25;st.cs++;ganhar(40);texto(alvo,'+25 ouro','#f2c14e')}
  faisca(alvo.x,alvo.y,h.cor,14);
  if(online&&alvo===I){SOM.acerto();if(!uso.acertou){uso.acertou=true;st[uso.k].a++}texto(I,'-'+h.dano,h.cor);enviar({t:'dano',d:h.dano});return}
  if(alvo===I){SOM.acerto();tremor=Math.max(tremor,h.dano/1000);
-  if(!uso.acertou){uso.acertou=true;st[uso.k].a++}
+  if(!uso.acertou){uso.acertou=true;st[uso.k].a++;ganhar(25)}
   texto(I,'-'+h.dano,h.cor);
-  if(I.hp<=0){st.abates++;st.ouro+=300;SOM.abate();texto(P,'+300 ouro','#f2c14e');P.atacar=false;P.dest=null;golpes=[];texto(I,'ABATE!','#f2c14e');I.hp=I.max;I.x=lim(P.x+750,80,L-80);if(I.x-P.x<300)I.x=P.x-750;I.y=0;I.puxado=0;I.mira=null}
+  if(I.hp<=0){st.abates++;st.ouro+=300;ganhar(200);SOM.abate();texto(P,'+300 ouro','#f2c14e');P.atacar=false;P.dest=null;golpes=[];texto(I,'ABATE!','#f2c14e');I.hp=I.max;I.x=lim(P.x+750,80,L-80);if(I.x-P.x<300)I.x=P.x-750;I.y=0;I.puxado=0;I.mira=null}
  }
 }
 
@@ -307,21 +325,45 @@ function levar(dano){
  if(!dano){texto(P,'BLOQUEOU','#9be7a0');return}
  P.hp-=dano;faisca(P.x,P.y,'#ff6b5e',10);tremor=Math.max(tremor,.2);SOM.dano();texto(P,'-'+dano,'#ff6b5e');
  if(P.hp<=0&&online){caiu();return}
- if(P.hp<=0){st.mortes++;P.hp=P.max;P.x=Math.max(100,I.x-750);P.y=0;P.dest=null;P.carga=null;P.escudo=0;golpes=[];P.atacar=false;texto(P,'VOCÊ CAIU','#ff6b5e')}}
+ if(P.hp<=0){st.mortes++;P.hp=P.max;P.x=cfg.torres?300:Math.max(100,I.x-750);P.y=0;P.dest=null;P.carga=null;P.escudo=0;golpes=[];P.atacar=false;texto(P,'VOCÊ CAIU','#ff6b5e')}}
 function basicos(dt){
- if(!cfg.hit){golpes=[];P.atacar=false;return}
+ if(!cfg.hit){golpes=golpes.filter(b=>b.torre);P.atacar=false}
  P.hit=Math.max(0,(P.hit||0)-dt);I.hit=Math.max(0,(I.hit||0)-dt);
- const C=CLASSES[classe],perto=dist(P,I)<C.alc,colado=dist(P,I)<ALCANCE;
- if(P.atacar){if(perto)P.dest=null;else P.dest={x:I.x,y:I.y}}
- if(P.atacar&&perto&&!P.hit&&P.trava<=0&&!(P.atordoado>0)){if(online){P.imune=0;enviar({t:'golpe'})}P.hit=C.ritmo;P.face=Math.atan2(I.y-P.y,I.x-P.x);golpes.push({x:P.x,y:P.y,meu:true,dano:C.hit});SOM.hit()}
- if(!online&&colado&&!I.hit&&+cfg.dif&&!(I.puxado>0)&&!(I.atordoado>0)){I.hit=[0,1.6,1.1,.85][cfg.dif];golpes.push({x:I.x,y:I.y,meu:false,dano:[0,50,70,95][cfg.dif]});SOM.hit()}
+ if(P.atacar&&P.atacar.torre&&(P.atacar.hp<=0||!cfg.torres))P.atacar=false;
+ const foco=P.atacar&&P.atacar.torre?P.atacar:I;
+ const C=CLASSES[classe],perto=dist(P,foco)<C.alc+(foco.torre?foco.r:0),colado=dist(P,I)<ALCANCE;
+ if(P.atacar){if(perto)P.dest=null;else P.dest={x:foco.x,y:foco.y}}
+ if(cfg.hit&&P.atacar&&perto&&!P.hit&&P.trava<=0&&!(P.atordoado>0)){if(online){P.imune=0;enviar({t:'golpe'})}P.hit=C.ritmo;P.face=Math.atan2(foco.y-P.y,foco.x-P.x);golpes.push({x:P.x,y:P.y,meu:true,alvo:foco,dano:C.hit});SOM.hit()}
+ if(cfg.hit&&!online&&colado&&!I.hit&&+cfg.dif&&!(I.puxado>0)&&!(I.atordoado>0)){I.hit=[0,1.6,1.1,.85][cfg.dif];golpes.push({x:I.x,y:I.y,meu:false,dano:[0,50,70,95][cfg.dif]});SOM.hit()}
  for(const b of golpes){
-  const o=b.meu?I:P;
+  const o=b.alvo||(b.meu?I:P);
   if(!andar(b,o.x,o.y,900,dt))continue;
   b.fim=true;
-  if(b.meu)ferir(I,{dano:b.dano,cor:'#8be9ff'},{acertou:true});else if(!b.fantasma)levar(b.dano);
+  if(b.meu)ferir(o,{dano:b.dano,cor:'#8be9ff'},{acertou:true});
+  else if(b.fantasma){}
+  else if(o===P)levar(b.dano);
+  else if(o===I)ferir(I,{dano:b.dano,cor:'#f2c14e'},{acertou:true});
+  else o.hp-=b.dano;
  }
  golpes=golpes.filter(b=>!b.fim);
+}
+function fimDaPartida(venceu){
+ $('#res').innerHTML=`<p><strong>${venceu?'Vitória!':'Derrota'}</strong></p><p>${venceu?'Você destruiu a torre inimiga.':'Sua torre caiu.'} Abates ${st.abates} · Mortes ${st.mortes} · Nível ${st.nivel}</p>`;
+ $('#res').hidden=false;Object.assign(st,{abates:0,mortes:0,ouro:0,cs:0,xp:0,nivel:1,pontos:0,poder:0,bota:0,anel:0,rank:{Q:0,W:0,E:0,R:0}});
+ reiniciar();abrir(true);$('#caixa').scrollTop=0;
+}
+function torresAgem(dt){
+ if(!cfg.torres||online)return;
+ for(const T of torres){
+  if(T.hp<=0)continue;
+  T.espera-=dt;
+  const inimigos=tropas.filter(m=>m.lado!==T.lado&&m.hp>0&&dist(m,T)<420);
+  const heroi=T.lado<0?I:P,alvo=inimigos[0]||(dist(heroi,T)<420?heroi:null);
+  if(alvo&&T.espera<=0){T.espera=1.3;golpes.push({x:T.x,y:T.y,torre:T,alvo,dano:alvo===P?130:110,meu:false});SOM.hit()}
+  /* tropas que chegam na torre batem nela */
+  for(const m of tropas)if(m.lado!==T.lado&&dist(m,T)<110)T.hp-=25*dt;
+ }
+ if(torres[1].hp<=0){SOM.abate();fimDaPartida(true)}else if(torres[0].hp<=0)fimDaPartida(false);
 }
 function passo(dt){
  duracao+=dt;
@@ -333,7 +375,7 @@ function passo(dt){
   if(P.puxado){andar(P,P.puxado.x,P.puxado.y,900,dt);if((P.puxado.t-=dt)<=0)P.puxado=null}}
  if(P.trava>0)P.trava-=dt;else if(online&&(P.atordoado>0||P.puxado)){}else if(P.dest&&andar(P,P.dest.x,P.dest.y,P.vel*(st.bota?1.2:1),dt))P.dest=null;
  const ox=I.x,oy=I.y;if(online)moverRival(dt);else inimigo(dt);if(dt>0){I.ux=(I.x-ox)/dt;I.uy=(I.y-oy)/dt}
- basicos(dt);
+ basicos(dt);torresAgem(dt);
  if(!cfg.tropas)tropas=[];
  else if((onda-=dt)<=0){onda=14;for(const lado of[-1,1])for(let i=0;i<3;i++)tropas.push({lado,x:(lado<0?150:L-150)+lado*i*65,y:(i-1)*55,r:20,hp:300,max:300})}
  for(const m of tropas){
@@ -350,7 +392,7 @@ function passo(dt){
   if(t.espera>0){t.espera-=dt;if(t.meu){t.x=P.x;t.y=P.y}continue}
   const ax=t.x,ay=t.y,p=t.h.vel*dt;t.x+=Math.cos(t.a)*p;t.y+=Math.sin(t.a)*p;t.and+=p;
   if(t.meu){const d=segD(I,ax,ay,t.x,t.y);if(!t.perto||d<t.perto.d){const nx=-Math.sin(t.a),ny=Math.cos(t.a);t.perto={d,lado:(t.x-I.x)*nx+(t.y-I.y)*ny,v:(I.ux||0)*nx+(I.uy||0)*ny}}}
-  const alvos=t.meu?[I,...tropas.filter(m=>m.lado>0)]:[P,...tropas.filter(m=>m.lado<0)];
+  const alvos=t.meu?alvosMeus():[P,...tropas.filter(m=>m.lado<0)];
   const bateu=alvos.filter(o=>o.hp>0&&segD(o,ax,ay,t.x,t.y)<o.r+t.h.larg).sort((a,b)=>Math.hypot(a.x-ax,a.y-ay)-Math.hypot(b.x-ax,b.y-ay))[0];
   if(bateu){
    t.fim=true;
@@ -361,7 +403,7 @@ function passo(dt){
   }else if(t.and>=t.h.alc){t.fim=true;if(!t.meu)st.desv++}
   if(t.fim&&t.uso&&!t.uso.acertou&&!t.h.n){
    const frente=(I.x-t.x)*Math.cos(t.a)+(I.y-t.y)*Math.sin(t.a);
-   if(bateu)aviso('NA TROPA');
+   if(bateu)aviso(bateu.torre?'NA TORRE':'NA TROPA');
    else if(frente>I.r+t.h.larg&&t.perto.d<t.h.larg+I.r+130&&Math.abs(t.perto.lado)<t.h.larg+I.r)aviso('SEM ALCANCE');
    else if(t.perto.d<t.h.larg+I.r+130)erro(t.perto.lado,t.perto.v)}
   if(t.fim&&t.uso&&--t.uso.n<=0)fechar(t.uso);
@@ -374,7 +416,7 @@ function passo(dt){
   if((a.t-=dt)<=0){
    a.feito=true;a.some=.25;SOM.estouro();if(a.h.tipo==='area')faisca(a.x,a.y,a.h.cor,36,420);else tremor=.5;
    const bx=a.x+Math.cos(a.a||0)*a.h.alc,by=a.y+Math.sin(a.a||0)*a.h.alc;
-   for(const o of[I,...tropas.filter(m=>m.lado>0)])
+   for(const o of alvosMeus())
     if(a.h.tipo==='area'?dist(o,a)<a.h.raio+o.r*.5:segD(o,a.x,a.y,bx,by)<a.h.larg+o.r){ferir(o,a.h,a.uso);atordoar(o,a.h)}
    if(!a.uso.acertou){
     if(a.h.tipo==='area'){const dx=a.x-I.x,dy=a.y-I.y,m=Math.hypot(I.ux||0,I.uy||0);if(Math.hypot(dx,dy)<a.h.raio+I.r+150)erro((dx*(I.ux||0)+dy*(I.uy||0))/(m||1),m)}
@@ -434,11 +476,15 @@ const FX=-700,FY=-1150,FW=L+1400,FH=2300,ESC=.7,fundo=document.createElement('ca
 
 /* desenha "em pé" sobre um ponto do chão */
 function empe(x,y,fn){g.save();g.translate(x,y);g.rotate(-ang);fn();g.restore()}
-function torre(x,cor,t){empe(x,0,()=>{
+function torre(T,cor,t){const x=T.x,ativa=cfg.torres&&!online;
+ if(ativa&&T.hp>0&&dist(P,T)<620&&T.lado>0)anel(x,0,420,dist(P,T)<420?'#ff6b5ecc':'#ff6b5e44',3);
+ empe(x,0,()=>{
  g.fillStyle='#0006';g.beginPath();g.ellipse(14,12,62,30,0,0,7);g.fill();
+ if(ativa&&T.hp<=0){forma([[-44,14],[-34,-16],[-12,-6],[4,-30],[22,-10],[44,14]],'#474f49');return}
  forma([[-44,14],[-30,-80],[30,-80],[44,14]],'#5d665f');forma([[0,14],[0,-80],[30,-80],[44,14]],'#474f49');
  forma([[-42,-80],[-50,-104],[50,-104],[42,-80]],'#737d74');
- const y=-148+Math.sin(t*2)*6;brilho(0,y,70,cor+'88');forma([[0,y-34],[20,y],[0,y+34],[-20,y]],cor);forma([[0,y-34],[20,y],[0,y]],'#ffffff99')})}
+ const y=-148+Math.sin(t*2)*6;brilho(0,y,70,cor+'88');forma([[0,y-34],[20,y],[0,y+34],[-20,y]],cor);forma([[0,y-34],[20,y],[0,y]],'#ffffff99');
+ if(ativa){g.fillStyle='#06100ecc';g.fillRect(-52,-204,104,13);g.fillStyle=cor;g.fillRect(-50,-202,100*Math.max(0,T.hp)/T.max,9)}})}
 
 function boneco(o,eu,t){
  const cor=eu?'#4fd1e0':'#ff6b5e',cls=eu?classe:online&&online.classe,f=eu?P.face:online?I.face||0:Math.atan2(P.y-I.y,P.x-I.x),dir=Math.cos(f+ang)<0?-1:1,bal=Math.sin(t*6+(eu?0:2))*3;
@@ -526,7 +572,7 @@ function desenhar(){
  if(P.dest){const q=16+Math.sin(t*8)*4;anel(P.dest.x,P.dest.y,q,'#7dff9a',4);disco(P.dest.x,P.dest.y,5,'#7dff9a')}
  /* tudo que fica em pé, de trás para a frente */
  const fundoTela=o=>o.x*Math.sin(ang)+o.y*Math.cos(ang);
- const cena=[{x:110,y:0,d:()=>torre(110,'#4fd1e0',t)},{x:L-110,y:0,d:()=>torre(L-110,'#ff6b5e',t)},
+ const cena=[{x:110,y:0,d:()=>torre(torres[0],'#4fd1e0',t)},{x:L-110,y:0,d:()=>torre(torres[1],'#ff6b5e',t)},
   ...tropas.map(m=>({x:m.x,y:m.y,d:()=>{tropa(m,t);vida(m,m.lado<0?'#4fd1e0':'#ff6b5e',40,58)}})),
   {x:P.x,y:P.y,d:()=>{boneco(P,true,t);vida(P,'#5ee08a',96,108,'VOCÊ')}},
   {x:I.x,y:I.y,d:()=>{boneco(I,false,t);vida(I,'#ff6b5e',110,122,online?'AMIGO':'ALVO')}}];
@@ -549,8 +595,8 @@ function desenhar(){
 
 const botoes={};
 function pintar(){for(const k in botoes){const h=HAB[k],b=botoes[k].b;b.setAttribute('aria-label',h.nome);b.style.setProperty('--c',h.cor);
- b.innerHTML=`<svg viewBox="0 0 32 32" aria-hidden="true">${IC[h.ic]}</svg><b>${k}</b><small>${h.nome}</small><i></i><span></span>`;
- botoes[k].i=b.querySelector('i');botoes[k].s=b.querySelector('span')}}
+ b.innerHTML=`<svg viewBox="0 0 32 32" aria-hidden="true">${IC[h.ic]}</svg><b>${k}</b><small>${h.nome}</small><i></i><span></span><em></em>`;
+ botoes[k].e=b.querySelector('em');botoes[k].i=b.querySelector('i');botoes[k].s=b.querySelector('span')}}
 for(const k of 'QWERF'){
  const b=document.createElement('button');b.className='hab';$('#barra').append(b);botoes[k]={b};
  let ini=null;
@@ -567,11 +613,13 @@ const ponto=e=>{const r=cv.getBoundingClientRect();tela={x:e.clientX-r.left,y:e.
 let segurando=false;
 /* o boneco é desenhado em pé, então o clique é testado na tela */
 const noInimigo=()=>{const dx=mouse.x-I.x,dy=mouse.y-I.y,c=Math.cos(ang),n=Math.sin(ang),x=dx*c-dy*n,y=dx*n+dy*c;return Math.abs(x)<55&&y>-115&&y<45};
+const naTorre=()=>{const T=torres[1],dx=mouse.x-T.x,dy=mouse.y-T.y,c=Math.cos(ang),n=Math.sin(ang),x=dx*c-dy*n,y=dx*n+dy*c;return cfg.torres&&!online&&T.hp>0&&Math.abs(x)<60&&y>-185&&y<35};
 const irPara=()=>P.dest={x:lim(mouse.x,30,L-30),y:lim(mouse.y,-M+30,M-30)};
 cv.addEventListener('pointerdown',e=>{if(pausado)return;ponto(e);
  if(e.pointerType==='mouse'&&e.button===0&&armada){usar(armada,mouse);armada=null;return}
  if(armada&&e.button===2){armada=null;return}
  if(cfg.hit&&noInimigo()){P.atacar=true;segurando=false;return}
+ if(cfg.hit&&naTorre()){P.atacar=torres[1];segurando=false;return}
  if(e.pointerType==='mouse'&&e.button===0)return;
  P.atacar=false;segurando=true;irPara()});
 cv.addEventListener('pointermove',e=>{ponto(e);if(segurando)irPara()});
@@ -582,6 +630,7 @@ addEventListener('keydown',e=>{
  if(e.code==='Escape'){if(!$('#loja').hidden){loja(false);return}armada?armada=null:abrir(!pausado);return}
  if(pausado||e.repeat||e.ctrlKey||e.metaKey)return;
  const k=e.code.replace('Key','');
+ if(e.shiftKey&&'QWER'.includes(k)&&k.length===1){e.preventDefault();melhorar(k);return}
  if(k==='S'){P.dest=null;P.atacar=false;return}
  if(!'QWERFD'.includes(k)||k.length!==1)return;
  e.preventDefault();const h=k==='D'?'F':k;
@@ -607,7 +656,7 @@ function abrir(v){if(v){$('#loja').hidden=true;
   $('#entrada').hidden=!!online;$('#voltar').hidden=!online||online.fim;$('#sairduelo').hidden=!online&&!cli;
   for(const b of $('#modos').children)b.disabled=!!online||!!desafio}pausado=v;armada=null;segurando=false;$('#menu').hidden=!v;
  if(v){$('#ir').textContent=desafio?'Continuar desafio':'Treino livre';$('#desafio').textContent=desafio?'Abandonar desafio':'Desafio de 60 segundos';
-  for(const id of ['dif','so','atira','tropas','semcd','hit'])$('#'+id).disabled=!!desafio;
+  for(const id of ['dif','so','atira','tropas','semcd','hit','torres'])$('#'+id).disabled=!!desafio;
   for(const b of $('#classes').children)b.disabled=!!desafio||!!online||!!cli}}
 let desafio=null,tempo=0;
 function encerrar(){st=desafio.st;Object.assign(cfg,desafio.cfg);desafio=null;tempo=0;reiniciar();$('#relogio').hidden=true}
@@ -622,7 +671,7 @@ function terminar(){
  $('#res').hidden=false;encerrar();abrir(true);$('#caixa').scrollTop=0;
 }
 $('#pausa').onclick=()=>abrir(true);
-$('#ir').onclick=()=>{$('#res').hidden=true;if(desafio){abrir(false);document.activeElement.blur();return}const antigo=cfg.dif;cfg.dif=+$('#dif').value;cfg.so=$('#so').value;if(antigo!==cfg.dif){I.mira=null;I.esq=null;tiros=tiros.filter(t=>t.meu)}cfg.modo=$('#modo').value;for(const k of ['atira','tropas','semcd','som','hit'])cfg[k]=$('#'+k).checked;
+$('#ir').onclick=()=>{$('#res').hidden=true;if(desafio){abrir(false);document.activeElement.blur();return}const antigo=cfg.dif;cfg.dif=+$('#dif').value;cfg.so=$('#so').value;if(antigo!==cfg.dif){I.mira=null;I.esq=null;tiros=tiros.filter(t=>t.meu)}cfg.modo=$('#modo').value;for(const k of ['atira','tropas','semcd','som','hit','torres'])cfg[k]=$('#'+k).checked;
  try{localStorage.setItem('rm-cfg',JSON.stringify(cfg))}catch(e){}
  if(!cfg.atira){I.mira=null;tiros=tiros.filter(t=>t.meu)}
  if(cfg.semcd||cfg.so)for(const k in cd)cd[k]=0;
@@ -641,7 +690,7 @@ $('#desafio').onclick=()=>{
  if(desafio){encerrar();abrir(true);return}
  const salvo={st,cfg:{...cfg}};$('#ir').onclick();
  if(cfg.dif===0){salvo.cfg.dif=0;cfg.dif=2}
- desafio=salvo;Object.assign(cfg,{atira:true,tropas:true,semcd:false,so:'',hit:true});zerar();reiniciar();tempo=60;$('#relogio').hidden=false;$('#relogio').textContent=60};
+ desafio=salvo;Object.assign(cfg,{atira:true,tropas:true,semcd:false,so:'',hit:true,torres:false});zerar();reiniciar();tempo=60;$('#relogio').hidden=false;$('#relogio').textContent=60};
 $('#zerar').onclick=()=>{if(desafio)encerrar();abrir(true);$('#res').hidden=true;zerar();reiniciar();$('#zerar').textContent='Estatísticas zeradas';setTimeout(()=>$('#zerar').textContent='Zerar estatísticas',1500)};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!online)abrir(true)});
 
@@ -652,7 +701,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v4';
+const VERSAO='v5';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
@@ -723,7 +772,7 @@ function conectar(minha,codigo){
 }
 function comecar(rival){
  if(!salvo)salvo={st,cfg:{...cfg}};
- Object.assign(cfg,{dif:0,atira:false,tropas:false,semcd:false,so:'',hit:true});zerar();reiniciar();$('#abreLoja').hidden=true;
+ Object.assign(cfg,{dif:0,atira:false,tropas:false,semcd:false,so:'',hit:true,torres:false});zerar();reiniciar();$('#abreLoja').hidden=true;
  const C=CLASSES[rival];
  online={classe:rival,eu:0,ele:0,fim:false,quero:false,queroEle:false,alvo:null};
  Object.assign(I,{hp:C.hp,max:C.hp,r:rival==='tanque'?36:30});nascer();
@@ -789,9 +838,11 @@ $('#revanche').onclick=()=>{if(!online)return;online.quero=true;enviar({t:'revan
 let hudAntes='';
 function placarDeCima(){
  const a=online?online.eu:st.abates,m=online?online.ele:st.mortes,seg=Math.floor(duracao);
- const v=[a,m,String(seg/60|0).padStart(2,'0')+':'+String(seg%60).padStart(2,'0'),online?'AMIGO':'ALVO',a+'/'+m,st.cs,st.ouro];
+ const v=[a,m,String(seg/60|0).padStart(2,'0')+':'+String(seg%60).padStart(2,'0'),online?'AMIGO':'ALVO',a+'/'+m,st.cs,st.ouro,online?1:st.nivel];
  if(v.join()===hudAntes)return;hudAntes=v.join();
- ['hk1','hk2','ht','hn2','hkd','hcs','hg'].forEach((id,i)=>$('#'+id).textContent=v[i])}
+ ['hk1','hk2','ht','hn2','hkd','hcs','hg','hnv'].forEach((id,i)=>$('#'+id).textContent=v[i])}
+for(const k of 'QWER'){const b=document.createElement('button');b.textContent='+'+k;b.setAttribute('aria-label','Melhorar '+k);b.onclick=()=>{melhorar(k);b.blur()};$('#sobe').append(b)}
+const flashVazio=document.createElement('button');flashVazio.disabled=true;flashVazio.textContent='+F';$('#sobe').append(flashVazio);
 const pct=s=>s.u?Math.round(100*s.a/s.u)+'%':'–';
 let antes=performance.now(),html='';
 (function quadro(t){
@@ -806,6 +857,8 @@ let antes=performance.now(),html='';
  const q=online?`Duelo online · vence com ${VITORIA}<br>Atraso da rede: ${rede&&rede.ping?rede.ping+' ms':'medindo'}`:n;
  if(q!==html)$('#placar').innerHTML=html=q;
  placarDeCima();
+ $('#sobe').hidden=!(st.pontos>0)||!!online;
+ [...'QWER'].forEach((k,i)=>{$('#sobe').children[i].disabled=st.rank[k]>=3;const e=botoes[k].e,v='●'.repeat(st.rank[k]||0);if(e.textContent!==v)e.textContent=v});
  requestAnimationFrame(quadro);
 })(antes);
 </script>
