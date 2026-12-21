@@ -580,11 +580,11 @@ function loja(v){
  pausado=v;armada=null;segurando=false;$('#loja').hidden=!v;if(v)vitrine();else document.activeElement.blur()}
 $('#abreLoja').onclick=()=>loja(true);$('#fechaLoja').onclick=()=>loja(false);
 function abrir(v){if(v){$('#loja').hidden=true;
-  $('#entrada').hidden=!!online;$('#voltar').hidden=!online||online.fim;$('#sairduelo').hidden=!online&&!conn&&!peer;
+  $('#entrada').hidden=!!online;$('#voltar').hidden=!online||online.fim;$('#sairduelo').hidden=!online&&!cli;
   for(const b of $('#modos').children)b.disabled=!!online||!!desafio}pausado=v;armada=null;segurando=false;$('#menu').hidden=!v;
  if(v){$('#ir').textContent=desafio?'Continuar desafio':'Treino livre';$('#desafio').textContent=desafio?'Abandonar desafio':'Desafio de 60 segundos';
   for(const id of ['dif','so','atira','tropas','semcd','hit'])$('#'+id).disabled=!!desafio;
-  for(const b of $('#classes').children)b.disabled=!!desafio||!!online||!!conn}}
+  for(const b of $('#classes').children)b.disabled=!!desafio||!!online||!!cli}}
 let desafio=null,tempo=0;
 function encerrar(){st=desafio.st;Object.assign(cfg,desafio.cfg);desafio=null;tempo=0;reiniciar();$('#relogio').hidden=true}
 function terminar(){
@@ -624,40 +624,73 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&!online)ab
 function medir(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;ang=H>W?-1.15:-.5;escala=Math.max(W,H)/1600}
 addEventListener('resize',medir);medir();
 
-/* ===== duelo online 1x1: conexão direta entre os navegadores (PeerJS) ===== */
-const VITORIA=3, PEERJS='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-let online=null, peer=null, conn=null, salvo=null, anfitriao=false, espera=null;
+/* ===== duelo online 1x1: as mensagens passam por um servidor público (MQTT sobre WebSocket),
+   então funciona mesmo quando as redes não permitem conexão direta ===== */
+const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
+const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+/* a primeira letra do código diz em qual servidor a sala está */
+const INICIAIS=['ABCDEFGHJKM','NPQRSTUVWXY'];
+let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
-const enviar=m=>{if(conn&&conn.open)conn.send(m)};
 const status=t=>$('#status').textContent=t;
-function carregarPeer(){return window.Peer?Promise.resolve():new Promise((ok,erro)=>{const s=document.createElement('script');s.src=PEERJS;s.onload=ok;s.onerror=()=>{s.remove();erro()};document.head.append(s)})}
-function desligar(){clearTimeout(espera);const p=peer;peer=null;conn=null;if(p)p.destroy();$('#convite').hidden=true}
+const sorteia=s=>s[Math.random()*s.length|0];
+function enviar(m){
+ if(!cli||!cli.connected||!rede)return;
+ cli.publish(rede.saida,JSON.stringify({...m,de:rede.eu}),{qos:m.t==='pos'||m.t==='ping'||m.t==='pong'?0:1});
+}
+function carregarMqtt(){return window.mqtt?Promise.resolve():new Promise((ok,erro)=>{const s=document.createElement('script');s.src=MQTTJS;s.onload=ok;s.onerror=()=>{s.remove();erro()};document.head.append(s)})}
+function desligar(){if(rede)clearInterval(rede.timer);const c=cli;cli=null;rede=null;if(c)c.end();$('#convite').hidden=true}
 function falhou(t){sair();status(t)}
 async function abrirSala(codigo){
- desligar();anfitriao=!codigo;status('Etapa 1 de 3: carregando a conexão...');
- try{await carregarPeer()}catch(e){return status('Não consegui carregar a conexão. Confira sua internet.')}
- const letras='ABCDEFGHJKMNPQRSTUVWXYZ23456789',sala=codigo||Array.from({length:5},()=>letras[Math.random()*letras.length|0]).join('');
- status('Etapa 2 de 3: falando com o servidor de salas...');
- const eu=anfitriao?new Peer('rotameio-'+sala,window.PEER_OPTS):new Peer(window.PEER_OPTS);peer=eu;
- clearTimeout(espera);espera=setTimeout(()=>{if(peer===eu&&!eu.open)falhou('Parou na etapa 2: o servidor de salas não respondeu. Desative VPN ou bloqueador de anúncios, ou troque de rede.')},15000);
- eu.on('error',e=>{if(peer!==eu)return;falhou(e.type==='peer-unavailable'?'Sala não encontrada. Confira o código.':'Não foi possível conectar. Tente de novo ou troque de rede.')});
- eu.on('disconnected',()=>{if(peer===eu&&!eu.destroyed)eu.reconnect()});
- eu.on('open',()=>{if(peer!==eu)return;clearTimeout(espera);
-  if(anfitriao){status('Sala criada. Deixe esta tela aberta até seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false;
-   eu.on('connection',c=>{if(conn&&conn.open){c.close();return}
-    if(conn){const velha=conn;conn=null;velha.close()}
-    status('Seu amigo está tentando entrar...');ligar(c);clearTimeout(espera);
-    espera=setTimeout(()=>{if(conn===c&&!c.open){conn=null;c.close();status('Parou na etapa 3: a conexão direta com seu amigo falhou. Tentem os dois no mesmo Wi-Fi.')}},20000)})}
-  else{status('Etapa 3 de 3: conectando com quem criou a sala...');ligar(eu.connect('rotameio-'+sala,{reliable:true}));espera=setTimeout(()=>{if(!online)falhou('Parou na etapa 3: sem conexão direta. Confira se a tela de quem criou a sala está aberta, ou tentem os dois no mesmo Wi-Fi.')},20000)}});
+ desligar();anfitriao=!codigo;status('Carregando a conexão...');
+ const minha=rede={eu:Math.random().toString(36).slice(2,10),rival:null,visto:0,ping:0,timer:0};
+ try{await carregarMqtt()}catch(e){if(rede===minha)falhou('Não consegui carregar a conexão. Confira sua internet ou desative o bloqueador de anúncios.');return}
+ if(rede!==minha)return;
+ if(codigo)conectar(minha,codigo,Math.max(0,INICIAIS.findIndex(l=>l.includes(codigo[0]))));
+ else conectar(minha,null,0);
 }
-function ligar(c){
- conn=c;
- c.on('open',()=>enviar({t:'oi',classe}));
- c.on('data',m=>{if(conn===c&&m)receber(m)});
- c.on('close',()=>{if(conn===c)falhou('Seu amigo saiu da sala.')});
+function conectar(minha,codigo,i){
+ status('Falando com o servidor de salas...');
+ const c=mqtt.connect(SERVIDORES[i],{connectTimeout:8000,reconnectPeriod:2000,keepalive:30,queueQoSZero:false});
+ cli=c;let pronto=false;
+ const desiste=setTimeout(()=>{if(cli!==c||pronto)return;c.end(true);
+  if(!codigo&&i+1<SERVIDORES.length)conectar(minha,null,i+1);
+  else falhou('O servidor de salas não respondeu. Desative VPN ou bloqueador de anúncios, ou troque de rede.')},10000);
+ c.on('connect',()=>{if(cli!==c||pronto)return;pronto=true;clearTimeout(desiste);
+  const sala=codigo||sorteia(INICIAIS[i])+Array.from({length:4},()=>sorteia('ABCDEFGHJKMNPQRSTUVWXYZ23456789')).join('');
+  const base='rotameio/v2/'+sala+'/';
+  minha.saida=base+(anfitriao?'a':'b');
+  c.subscribe(base+(anfitriao?'b':'a'),{qos:1},erro=>{
+   if(cli!==c)return;
+   if(erro)return falhou('O servidor recusou a sala. Tente de novo.');
+   if(anfitriao){status('Sala criada. Espere seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false}
+   else status('Procurando a sala '+sala+'...');
+   const inicio=Date.now();
+   minha.timer=setInterval(()=>{
+    if(!online){if(!anfitriao){if(Date.now()-inicio>20000)falhou('Sala não encontrada. Confira o código e se quem criou está com o jogo aberto.');else enviar({t:'oi',classe})}return}
+    const mudo=Date.now()-minha.visto;
+    if(mudo>25000)falhou('Perdemos o sinal do seu amigo.');
+    else{status(mudo>4000?'Sem sinal do seu amigo, esperando...':'Duelo em andamento.');enviar({t:'ping',ts:Date.now()})}
+   },1000);
+   if(!anfitriao)enviar({t:'oi',classe});
+  });
+ });
+ c.on('message',(topico,dados)=>{if(cli!==c)return;let m;try{m=JSON.parse(dados.toString())}catch(e){return}
+  if(!m||typeof m.de!=='string')return;
+  if(m.t==='oi'&&anfitriao){
+   if(minha.rival&&minha.rival!==m.de)return;
+   if(!minha.rival&&m.para)return;
+   minha.rival=m.de;minha.visto=Date.now();enviar({t:'oi',classe,para:m.de});receber(m);return}
+  if(m.t==='oi'){if(m.para!==minha.eu)return;minha.rival=m.de;minha.visto=Date.now();receber(m);return}
+  if(m.de!==minha.rival)return;
+  minha.visto=Date.now();
+  if(m.t==='ping')return enviar({t:'pong',ts:m.ts});
+  if(m.t==='pong'){minha.ping=Math.round(num(Date.now()-m.ts,0,9999));return}
+  if(m.t==='tchau')return falhou('Seu amigo saiu da sala.');
+  receber(m);
+ });
 }
 function comecar(rival){
- clearTimeout(espera);
  if(!salvo)salvo={st,cfg:{...cfg}};
  Object.assign(cfg,{dif:0,atira:false,tropas:false,semcd:false,so:'',hit:true});zerar();reiniciar();$('#abreLoja').hidden=true;
  const C=CLASSES[rival];
@@ -669,7 +702,7 @@ function comecar(rival){
 }
 function nascer(){P.x=anfitriao?600:1600;P.y=0;P.hp=P.max;P.dest=null;P.carga=null;P.escudo=0;P.atacar=false;P.puxado=null;P.atordoado=0;P.imune=2}
 function sair(){
- const era=online;online=null;$('#abreLoja').hidden=false;desligar();status('');$('#revanche').hidden=true;
+ enviar({t:'tchau'});const era=online;online=null;$('#abreLoja').hidden=false;desligar();status('');$('#revanche').hidden=true;
  if(salvo){st=salvo.st;Object.assign(cfg,salvo.cfg);salvo=null;reiniciar()}
  if(era){$('#res').hidden=true;abrir(true)}else if(!$('#menu').hidden)abrir(true);
 }
@@ -705,7 +738,7 @@ function receber(m){
 /* o amigo se move suavemente até a última posição recebida */
 function moverRival(dt){const q=online.alvo;if(!q)return;
  if(dist(I,q)>160){I.x=q.x;I.y=q.y}else{const f=Math.min(1,dt*18);I.x+=(q.x-I.x)*f;I.y+=(q.y-I.y)*f}}
-setInterval(()=>{if(online)enviar({t:'pos',x:P.x,y:P.y,f:P.face,hp:P.hp,e:P.escudo,s:P.atordoado||0})},33);
+setInterval(()=>{if(online)enviar({t:'pos',x:P.x,y:P.y,f:P.face,hp:P.hp,e:P.escudo,s:P.atordoado||0})},50);
 function escolherModo(m){
  if(online||desafio)return;
  $('#caixa').dataset.modo=m;for(const b of $('#modos').children)b.setAttribute('aria-pressed',b.dataset.m===m);
@@ -733,7 +766,7 @@ let antes=performance.now(),html='';
  desenhar();
  for(const k in botoes){const {b,i,s}=botoes[k];i.style.height=100*Math.min(1,cd[k]/HAB[k].cd)+'%';s.textContent=cd[k]>.4?Math.ceil(cd[k]):'';b.classList.toggle('armada',armada===k);b.style.opacity=cfg.so&&k!=='F'&&k!==cfg.so?.3:1}
  const n=`Nível <b>${NIVEIS[cfg.dif].nome}</b><br>Precisão Q <b>${pct(st.Q)}</b> · W <b>${pct(st.W)}</b> · E <b>${pct(st.E)}</b> · R <b>${pct(st.R)}</b><br>Sequência <b>${st.seq}</b> (recorde ${st.melhor}) · Abates <b>${st.abates}</b> · Ouro <b>${st.ouro}</b><br>Desviou <b>${st.desv}</b> · Levou <b>${st.levou}</b> · Quedas <b>${st.mortes}</b>`;
- const q=online?`Duelo online · vence com ${VITORIA}<br>Você <b>${online.eu}</b> x <b>${online.ele}</b> Amigo`:n;
+ const q=online?`Duelo online · vence com ${VITORIA}<br>Você <b>${online.eu}</b> x <b>${online.ele}</b> Amigo<br>Atraso da rede: ${rede&&rede.ping?rede.ping+' ms':'medindo'}`:n;
  if(q!==html)$('#placar').innerHTML=html=q;
  requestAnimationFrame(quadro);
 })(antes);
