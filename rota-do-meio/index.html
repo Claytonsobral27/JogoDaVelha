@@ -634,16 +634,21 @@ function carregarPeer(){return window.Peer?Promise.resolve():new Promise((ok,err
 function desligar(){clearTimeout(espera);const p=peer;peer=null;conn=null;if(p)p.destroy();$('#convite').hidden=true}
 function falhou(t){sair();status(t)}
 async function abrirSala(codigo){
- desligar();anfitriao=!codigo;status('Conectando...');
+ desligar();anfitriao=!codigo;status('Etapa 1 de 3: carregando a conexão...');
  try{await carregarPeer()}catch(e){return status('Não consegui carregar a conexão. Confira sua internet.')}
  const letras='ABCDEFGHJKMNPQRSTUVWXYZ23456789',sala=codigo||Array.from({length:5},()=>letras[Math.random()*letras.length|0]).join('');
+ status('Etapa 2 de 3: falando com o servidor de salas...');
  const eu=anfitriao?new Peer('rotameio-'+sala,window.PEER_OPTS):new Peer(window.PEER_OPTS);peer=eu;
+ clearTimeout(espera);espera=setTimeout(()=>{if(peer===eu&&!eu.open)falhou('Parou na etapa 2: o servidor de salas não respondeu. Desative VPN ou bloqueador de anúncios, ou troque de rede.')},15000);
  eu.on('error',e=>{if(peer!==eu)return;falhou(e.type==='peer-unavailable'?'Sala não encontrada. Confira o código.':'Não foi possível conectar. Tente de novo ou troque de rede.')});
  eu.on('disconnected',()=>{if(peer===eu&&!eu.destroyed)eu.reconnect()});
- eu.on('open',()=>{if(peer!==eu)return;
+ eu.on('open',()=>{if(peer!==eu)return;clearTimeout(espera);
   if(anfitriao){status('Sala criada. Deixe esta tela aberta até seu amigo entrar.');$('#codigo').textContent=sala;$('#convite').hidden=false;
-   eu.on('connection',c=>{if(conn){c.close();return}ligar(c)})}
-  else{ligar(eu.connect('rotameio-'+sala,{reliable:true}));espera=setTimeout(()=>{if(!online)falhou('A conexão não completou. Tente outra rede (Wi-Fi costuma funcionar melhor).')},20000)}});
+   eu.on('connection',c=>{if(conn&&conn.open){c.close();return}
+    if(conn){const velha=conn;conn=null;velha.close()}
+    status('Seu amigo está tentando entrar...');ligar(c);clearTimeout(espera);
+    espera=setTimeout(()=>{if(conn===c&&!c.open){conn=null;c.close();status('Parou na etapa 3: a conexão direta com seu amigo falhou. Tentem os dois no mesmo Wi-Fi.')}},20000)})}
+  else{status('Etapa 3 de 3: conectando com quem criou a sala...');ligar(eu.connect('rotameio-'+sala,{reliable:true}));espera=setTimeout(()=>{if(!online)falhou('Parou na etapa 3: sem conexão direta. Confira se a tela de quem criou a sala está aberta, ou tentem os dois no mesmo Wi-Fi.')},20000)}});
 }
 function ligar(c){
  conn=c;
