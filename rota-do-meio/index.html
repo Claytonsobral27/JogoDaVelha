@@ -91,6 +91,10 @@ td:first-child{color:var(--ouro);width:92px}
 @media(prefers-reduced-motion:reduce){#aviso{animation:none}}
 #nome,.op #nome{font:inherit;color:var(--txt);background:#0b1a17;border:1px solid var(--linha);border-radius:4px;padding:6px 10px;min-width:0;width:60%;-webkit-user-select:text;user-select:text}
 .lado small{max-width:92px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+#abas button{padding:8px 4px;font-weight:700}
+#abas button[aria-selected=true]{background:var(--ouro);border-color:var(--ouro);color:#1b1606}
+#caixa section{min-width:0}
 </style>
 <div id="jogo">
 <canvas id="c"></canvas>
@@ -109,6 +113,8 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="menu"><div id="caixa" data-modo="treino">
 <h1>Treino Rota do Meio</h1>
 <div id="res" hidden></div>
+<div id="abas" role="tablist"><button role="tab" id="t-jogar" data-aba="jogar" aria-selected="true">Jogar</button><button role="tab" id="t-instr" data-aba="instr" aria-selected="false">Instruções</button><button role="tab" id="t-opc" data-aba="opc" aria-selected="false">Opções</button></div>
+<section id="p-jogar" role="tabpanel" aria-labelledby="t-jogar">
 <label class="op">Seu nome<input id="nome" maxlength="12" placeholder="Digite seu nome" autocomplete="nickname"></label>
 <div id="modos"><button data-m="treino" aria-pressed="true">Treino</button><button data-m="online" aria-pressed="false">Online 1x1</button></div>
 <p>Escolha seu personagem</p>
@@ -118,10 +124,13 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v8</p>
+<p id="diag" style="font-size:12px">Versão v9</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
-<p class="treino">Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão.</p>
+<div id="slotacoes"></div>
+</section>
+<section id="p-instr" role="tabpanel" aria-labelledby="t-instr" hidden>
+<p>Acerte o boneco inimigo, desvie dos tiros dele e melhore sua precisão. No duelo online, vence quem abater o amigo 3 vezes.</p>
 <table>
 <tr><td>Botão direito</td><td>andar (S para parar)</td></tr>
 <tbody id="tab"></tbody>
@@ -132,6 +141,8 @@ td:first-child{color:var(--ouro);width:92px}
 <tr class="treino"><td>P Loja</td><td>ouro por abate: 300 no golem, 25 na tropa</td></tr>
 <tr><td>No celular</td><td>toque no chão para andar; arraste o botão da habilidade para mirar e solte</td></tr>
 </table>
+</section>
+<section id="p-opc" role="tabpanel" aria-labelledby="t-opc" hidden>
 <label class="op treino">Nível<select id="dif"><option value="1">Fácil</option><option value="2" selected>Médio</option><option value="3">Difícil</option><option value="0">Alvo parado</option></select></label>
 <p id="desc" class="treino"></p>
 <label class="op treino">Treinar<select id="so"><option value="">Todas as habilidades</option><option value="Q">Só Q (Lança)</option><option value="W">Só W (Explosão)</option><option value="E">Só E (Gancho)</option><option value="R">Só R (Raio)</option></select></label>
@@ -142,9 +153,12 @@ td:first-child{color:var(--ouro);width:92px}
 <label class="op treino">Tropas na rota<input type="checkbox" id="tropas" checked></label>
 <label class="op">Sons<input type="checkbox" id="som" checked></label>
 <label class="op treino">Sem recarga<input type="checkbox" id="semcd"></label>
+</section>
+<div id="acoes">
 <button id="ir" class="treino">Treino livre</button>
 <button id="desafio" class="treino" style="width:100%;margin-top:8px;border-color:var(--ouro)">Desafio de 60 segundos</button>
 <button id="zerar" class="treino" style="width:100%;margin-top:8px">Zerar estatísticas</button>
+</div>
 </div></div>
 </div>
 <script>
@@ -670,7 +684,12 @@ function loja(v){
  if(v&&!$('#menu').hidden)return;
  pausado=v;armada=null;segurando=false;$('#loja').hidden=!v;if(v)vitrine();else document.activeElement.blur()}
 $('#abreLoja').onclick=()=>loja(true);$('#fechaLoja').onclick=()=>loja(false);
-function abrir(v){if(v){$('#loja').hidden=true;
+function aba(n){
+ for(const b of $('#abas').children){const on=b.dataset.aba===n;b.setAttribute('aria-selected',on);$('#p-'+b.dataset.aba).hidden=!on}
+ $('#acoes').hidden=n!=='jogar';$('#caixa').scrollTop=0}
+for(const b of $('#abas').children)b.onclick=()=>aba(b.dataset.aba);
+$('#slotacoes').replaceWith($('#acoes'));
+function abrir(v){if(v){aba('jogar');$('#loja').hidden=true;
   $('#entrada').hidden=!!online;$('#voltar').hidden=!online||online.fim;$('#sairduelo').hidden=!online&&!cli;
   for(const b of $('#modos').children)b.disabled=!!online||!!desafio}pausado=v;armada=null;segurando=false;$('#menu').hidden=!v;
  if(v){$('#ir').textContent=desafio?'Continuar desafio':'Treino livre';$('#desafio').textContent=desafio?'Abandonar desafio':'Desafio de 60 segundos';
@@ -720,7 +739,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v8';
+const VERSAO='v9';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
