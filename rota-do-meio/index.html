@@ -124,7 +124,7 @@ td:first-child{color:var(--ouro);width:92px}
 <div id="entrada"><button id="criar">Criar sala</button><input id="sala" maxlength="5" placeholder="CÓDIGO" aria-label="Código da sala" autocomplete="off"><button id="entrar">Entrar</button></div>
 <div id="convite" hidden><p>Código da sala</p><strong id="codigo"></strong><button id="copiar">Copiar link de convite</button></div>
 <p id="status" role="status"></p>
-<p id="diag" style="font-size:12px">Versão v9</p>
+<p id="diag" style="font-size:12px">Versão v10</p>
 <button id="revanche" hidden>Revanche</button><button id="voltar" hidden>Voltar ao duelo</button><button id="sairduelo" hidden>Sair do duelo</button>
 </div>
 <div id="slotacoes"></div>
@@ -134,7 +134,7 @@ td:first-child{color:var(--ouro);width:92px}
 <table>
 <tr><td>Botão direito</td><td>andar (S para parar)</td></tr>
 <tbody id="tab"></tbody>
-<tr><td>Hit básico</td><td>clique no inimigo para bater (S ou clique no chão para parar); o inimigo bate quando está perto</td></tr>
+<tr><td>Hit básico</td><td>clique no inimigo, numa tropa ou na torre para bater (S ou clique no chão para parar). Inimigos e tropas inimigas batem em você quando estão perto</td></tr>
 <tr><td>F Flash</td><td>salto curto até o mouse</td></tr>
 <tr class="treino"><td>Níveis</td><td>ganhe experiência acertando e abatendo; melhore com o botão + ou Shift + Q, W, E, R</td></tr>
 <tr class="treino"><td>Torres</td><td>clique na torre inimiga para bater; destruindo-a, você vence</td></tr>
@@ -357,9 +357,9 @@ function levar(dano){
 function basicos(dt){
  if(!cfg.hit){golpes=golpes.filter(b=>b.torre);P.atacar=false}
  P.hit=Math.max(0,(P.hit||0)-dt);I.hit=Math.max(0,(I.hit||0)-dt);
- if(P.atacar&&P.atacar.torre&&(P.atacar.hp<=0||!cfg.torres))P.atacar=false;
- const foco=P.atacar&&P.atacar.torre?P.atacar:I;
- const C=CLASSES[classe],perto=dist(P,foco)<alcanceHit()+(foco.torre?foco.r:0),colado=dist(P,I)<ALCANCE;
+ if(P.atacar&&P.atacar!==true&&(P.atacar.hp<=0||(P.atacar.torre&&!cfg.torres)||(!P.atacar.torre&&!tropas.includes(P.atacar))))P.atacar=false;
+ const foco=P.atacar&&P.atacar!==true?P.atacar:I;
+ const C=CLASSES[classe],perto=dist(P,foco)<alcanceHit()+(foco.torre?foco.r:0)+(foco===I||foco.torre?0:foco.r),colado=dist(P,I)<ALCANCE;
  if(P.atacar){if(perto)P.dest=null;else P.dest={x:foco.x,y:foco.y}}
  if(cfg.hit&&P.atacar&&perto&&!P.hit&&P.trava<=0&&!(P.atordoado>0)){if(online){P.imune=0;enviar({t:'golpe'})}P.hit=C.ritmo/(st.veloz?1.35:1);const crit=!!st.critico&&Math.random()<.25;P.face=Math.atan2(foco.y-P.y,foco.x-P.x);golpes.push({x:P.x,y:P.y,meu:true,alvo:foco,dano:C.hit*(crit?2:1),crit});SOM.hit()}
  if(cfg.hit&&!online&&colado&&!I.hit&&+cfg.dif&&!(I.puxado>0)&&!(I.atordoado>0)){I.hit=[0,1.6,1.1,.85][cfg.dif];golpes.push({x:I.x,y:I.y,meu:false,dano:[0,50,70,95][cfg.dif]});SOM.hit()}
@@ -408,7 +408,11 @@ function passo(dt){
  else if((onda-=dt)<=0){onda=14;for(const lado of[-1,1])for(let i=0;i<3;i++)tropas.push({lado,x:(lado<0?150:L-150)+lado*i*65,y:(i-1)*55,r:20,hp:300,max:300})}
  for(const m of tropas){
   const r=tropas.find(o=>o.lado!==m.lado&&o.hp>0&&dist(o,m)<90);
-  if(r)r.hp-=30*dt;else m.x-=m.lado*70*dt;
+  m.atk=Math.max(0,(m.atk||0)-dt);
+  if(r)r.hp-=30*dt;
+  else if(m.lado>0&&cfg.hit&&!online&&dist(m,P)<m.r+P.r+70){
+   if(!m.atk){m.atk=1.2;golpes.push({x:m.x,y:m.y,meu:false,alvo:P,dano:35});SOM.hit()}
+  }else m.x-=m.lado*70*dt;
  }
  tropas=tropas.filter(m=>m.hp>0&&m.x>60&&m.x<L-60);
  for(const t of tiros){
@@ -641,12 +645,17 @@ const ponto=e=>{const r=cv.getBoundingClientRect();tela={x:e.clientX-r.left,y:e.
 let segurando=false;
 /* o boneco é desenhado em pé, então o clique é testado na tela */
 const noInimigo=()=>{const dx=mouse.x-I.x,dy=mouse.y-I.y,c=Math.cos(ang),n=Math.sin(ang),x=dx*c-dy*n,y=dx*n+dy*c;return Math.abs(x)<55&&y>-115&&y<45};
+const naTropa=()=>{const c=Math.cos(ang),n=Math.sin(ang);let melhor=null,d0=1e9;
+ for(const m of tropas){if(m.lado<0||m.hp<=0)continue;const dx=mouse.x-m.x,dy=mouse.y-m.y,x=dx*c-dy*n,y=dx*n+dy*c;
+  if(Math.abs(x)<34&&y>-62&&y<28&&Math.hypot(x,y)<d0){d0=Math.hypot(x,y);melhor=m}}
+ return melhor};
 const naTorre=()=>{const T=torres[1],dx=mouse.x-T.x,dy=mouse.y-T.y,c=Math.cos(ang),n=Math.sin(ang),x=dx*c-dy*n,y=dx*n+dy*c;return cfg.torres&&!online&&T.hp>0&&Math.abs(x)<60&&y>-185&&y<35};
 const irPara=()=>P.dest={x:lim(mouse.x,30,L-30),y:lim(mouse.y,-M+30,M-30)};
 cv.addEventListener('pointerdown',e=>{if(pausado)return;ponto(e);
  if(e.pointerType==='mouse'&&e.button===0&&armada){usar(armada,mouse);armada=null;return}
  if(armada&&e.button===2){armada=null;return}
  if(cfg.hit&&noInimigo()){P.atacar=true;segurando=false;return}
+ {const m=cfg.hit&&naTropa();if(m){P.atacar=m;segurando=false;return}}
  if(cfg.hit&&naTorre()){P.atacar=torres[1];segurando=false;return}
  if(e.pointerType==='mouse'&&e.button===0)return;
  P.atacar=false;segurando=true;irPara()});
@@ -739,7 +748,7 @@ addEventListener('resize',medir);medir();
    então funciona mesmo quando as redes não permitem conexão direta ===== */
 const VITORIA=3, MQTTJS='https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 const SERVIDORES=window.BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
-const VERSAO='v9';
+const VERSAO='v10';
 let online=null, cli=null, rede=null, salvo=null, anfitriao=false;
 const num=(v,a,b)=>lim(Number(v)||0,a,b);
 const status=t=>$('#status').textContent=t;
